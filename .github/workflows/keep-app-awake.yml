@@ -1,0 +1,22 @@
+name: Keep FreshLeaf & Supabase awake
+
+on:
+  schedule:
+    - cron: "0 */6 * * *"
+  workflow_dispatch:
+
+jobs:
+  keep-awake:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping app and database health endpoint
+        env:
+          APP_URL: ${{ secrets.APP_URL }}
+        run: |
+          if [ -z "$APP_URL" ]; then
+            echo "APP_URL secret is not set; skipping ping."
+            exit 0
+          fi
+          TARGET="${APP_URL%/}/api/health"
+          echo "Checking $TARGET"
+          curl --fail --show-error --silent --max-time 20 "$TARGET"

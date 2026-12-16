@@ -1,0 +1,13 @@
+node_modules/
+.next/
+.vercel/
+.env
+.env.*
+!.env.example
+supabase/.temp/
+__pycache__/
+tsconfig.tsbuildinfo
+*.docx
+*.pptx
+WhatsApp Image*.jpeg
+Sugest build prompt.md
