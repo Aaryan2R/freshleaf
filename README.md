@@ -1,5 +1,7 @@
 # 🌿 FreshLeaf (Sugest) — Smart Produce Information System
 
+**Live App:** [https://freshleaf-sugest.vercel.app](https://freshleaf-sugest.vercel.app)
+
 **QR-powered, multilingual produce cards and guardrail-protected nutrition Q&A for neighbourhood fruit & vegetable shops.**
 
 > *Scan a shelf QR tag → view arrival freshness, storage tips, and verified IFCT 2017 / USDA nutrition in **English, हिन्दी, or मराठी** — with audio read-aloud and zero customer login.*
