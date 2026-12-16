@@ -4,10 +4,12 @@ node_modules/
 .env
 .env.*
 !.env.example
-supabase/.temp/
+supabase/
 __pycache__/
 tsconfig.tsbuildinfo
 *.docx
 *.pptx
 WhatsApp Image*.jpeg
 Sugest build prompt.md
+Sugest Project Outline v2.md
+Sugest_chatbot_test_results.csv
