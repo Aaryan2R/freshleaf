@@ -348,9 +348,9 @@ export default function StorePage() {
       <section className="dashboard-content">
         <div className="dashboard-heading">
           <div>
-            <span className="eyebrow">YOUR STORE</span>
-            <h1>Your produce</h1>
-            <p className="muted">10-second morning mandi refresh, spoilage alerts, vendor cheat sheets, and bulk A4 QR tags.</p>
+            <span className="eyebrow">SHOP HOME · {shopName}</span>
+            <h1>{shopName} Store Home</h1>
+            <p className="muted">Your central hub — morning mandi refresh, spoilage alerts, vendor cheat sheets, and QR shelf tags.</p>
           </div>
           <div className="dashboard-heading-actions">
             {stockedWithQr.length ? (
@@ -358,6 +358,7 @@ export default function StorePage() {
                 🖨️ Print All Tags (A4)
               </button>
             ) : null}
+            <Link className="button button-cream" href="/dashboard/profile">⚙️ Profile &amp; Settings</Link>
             <Link className="button button-green store-add-button" href="/dashboard#new-item">+ Add item</Link>
           </div>
         </div>

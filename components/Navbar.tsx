@@ -25,7 +25,7 @@ export function Navbar({ variant = "public", shopName, onSignOut, rightSlot }: N
       setSessionShop(shopName);
       return;
     }
-    if (variant !== "public") return;
+    if (variant !== "public" && variant !== "customer") return;
     let active = true;
     fetch("/api/shop", { cache: "no-store" })
       .then(async (res) => (res.ok ? res.json() : null))
@@ -39,6 +39,7 @@ export function Navbar({ variant = "public", shopName, onSignOut, rightSlot }: N
   }, [shopName, variant]);
 
   const activeShop = shopName || sessionShop;
+  const isShopkeeperSession = variant === "dashboard" || Boolean(activeShop);
 
   async function handleSignOut() {
     if (onSignOut) {
@@ -54,14 +55,35 @@ export function Navbar({ variant = "public", shopName, onSignOut, rightSlot }: N
     window.location.assign("/");
   }
 
+  const brandHref = isShopkeeperSession && variant !== "customer" ? "/dashboard/store" : "/";
+
   return (
     <header className="site-header">
       <div className="site-nav">
         <div className="nav-left">
-          <Link className="brand" href="/">Fresh<span>Leaf</span></Link>
-          <Link className={`nav-pill${pathname === "/" ? " is-active" : ""}`} href="/">
-            <span aria-hidden="true">⌂</span> Home
-          </Link>
+          <Link className="brand" href={brandHref}>Fresh<span>Leaf</span></Link>
+          {variant === "customer" ? (
+            isShopkeeperSession ? (
+              <Link className="nav-pill" href="/dashboard/store">
+                <span aria-hidden="true">←</span> Shop Home
+              </Link>
+            ) : (
+              <Link className={`nav-pill${pathname === "/" ? " is-active" : ""}`} href="/">
+                <span aria-hidden="true">⌂</span> Home
+              </Link>
+            )
+          ) : isShopkeeperSession ? (
+            <Link
+              className={`nav-pill${pathname === "/dashboard/store" ? " is-active" : ""}`}
+              href="/dashboard/store"
+            >
+              <span aria-hidden="true">🏪</span> Shop Home
+            </Link>
+          ) : (
+            <Link className={`nav-pill${pathname === "/" ? " is-active" : ""}`} href="/">
+              <span aria-hidden="true">⌂</span> Home
+            </Link>
+          )}
         </div>
 
         {variant === "customer" ? (
@@ -71,27 +93,33 @@ export function Navbar({ variant = "public", shopName, onSignOut, rightSlot }: N
         ) : (
           <>
             <nav className={`nav-links${menuOpen ? " is-open" : ""}`} aria-label="Main navigation">
-              {variant === "dashboard" || (variant === "public" && activeShop) ? (
+              {isShopkeeperSession ? (
                 <>
-                  {variant === "public" ? (
-                    <>
-                      <a href="#how-it-works" onClick={() => setMenuOpen(false)}>How it works</a>
-                      <a href="#for-shops" onClick={() => setMenuOpen(false)}>For shops</a>
-                    </>
-                  ) : null}
-                  <Link
-                    className={`nav-item${pathname === "/dashboard" ? " is-active" : ""}`}
-                    href="/dashboard"
-                  >
-                    Dashboard
-                  </Link>
                   <Link
                     className={`nav-item${pathname === "/dashboard/store" ? " is-active" : ""}`}
                     href="/dashboard/store"
                   >
-                    My store
+                    Shop Home
                   </Link>
-                  <span className="nav-shop-badge" title={activeShop}>{activeShop}</span>
+                  <Link
+                    className={`nav-item${pathname === "/dashboard" ? " is-active" : ""}`}
+                    href="/dashboard"
+                  >
+                    + Add &amp; Stock
+                  </Link>
+                  <Link
+                    className={`nav-item${pathname === "/dashboard/profile" ? " is-active" : ""}`}
+                    href="/dashboard/profile"
+                  >
+                    Profile &amp; Settings
+                  </Link>
+                  <Link
+                    className="nav-shop-badge"
+                    href="/dashboard/profile"
+                    title={`${activeShop} — Profile & Settings`}
+                  >
+                    {activeShop}
+                  </Link>
                   <button className="logout-button" type="button" onClick={handleSignOut}>Sign out</button>
                 </>
               ) : variant === "auth" ? (
@@ -103,7 +131,7 @@ export function Navbar({ variant = "public", shopName, onSignOut, rightSlot }: N
                     Sign in
                   </Link>
                   <Link
-                    className={`button button-green nav-cta${pathname === "/register" ? " is-active-cta" : ""}`}
+                    className={`button button-red nav-cta${pathname === "/register" ? " is-active-cta" : ""}`}
                     href="/register"
                   >
                     Register your shop
@@ -114,7 +142,7 @@ export function Navbar({ variant = "public", shopName, onSignOut, rightSlot }: N
                   <a href="#how-it-works" onClick={() => setMenuOpen(false)}>How it works</a>
                   <a href="#for-shops" onClick={() => setMenuOpen(false)}>For shops</a>
                   <Link className="nav-item nav-login" href="/login">Sign in</Link>
-                  <Link className="button button-green nav-cta" href="/register">Register your shop</Link>
+                  <Link className="button button-red nav-cta" href="/register">Register your shop</Link>
                 </>
               )}
             </nav>

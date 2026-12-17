@@ -28,19 +28,21 @@ const chatCopy: Record<string, {
   listening: string;
   clear: string;
   remaining: string;
+  aiFootnote: string;
   starters: string[];
 }> = {
   English: {
     fabLabel: "Ask AI",
     title: "Produce Assistant",
     subtitle: "Chat scoped to this item only",
-    welcome: (name) => `Hi! Ask me anything about ${name} — storage, washing/boiling, portions, or nutrition.`,
+    welcome: (name) => `Hi! Ask me anything about ${name} — storage, washing/boiling, Indian cooking, or nutrition.`,
     placeholder: "Type or tap mic to ask...",
     send: "Send",
     micUnsupported: "Voice input is not supported in this browser. Please type or tap a question.",
     listening: "Listening... speak now",
     clear: "Clear",
     remaining: "questions left",
+    aiFootnote: "AI can make mistakes. General Indian produce info only.",
     starters: [
       "Should I wash or boil it first?",
       "How much sugar in 1 serving?",
@@ -49,18 +51,19 @@ const chatCopy: Record<string, {
   },
   Hindi: {
     fabLabel: "सवाल पूछें",
-    title: "उपज सहायक",
-    subtitle: "केवल इसी उपज के बारे में चैट",
-    welcome: (name) => `नमस्ते! ${name} के बारे में कुछ भी पूछें — रखने का तरीका, धोना/उबालना, मात्रा या पोषण।`,
-    placeholder: "लिखें या माइक से बोलें...",
+    title: "उपज मददगार",
+    subtitle: "सिर्फ इसी आइटम की चैट",
+    welcome: (name) => `नमस्ते! ${name} के बारे में कुछ भी पूछें — फ्रिज में रखना है या बाहर, धोना/उबालना, या शुगर और कार्ब्स।`,
+    placeholder: "लिखें या माइक दबाकर बोलें...",
     send: "भेजें",
-    micUnsupported: "इस ब्राउज़र में वॉइस इनपुट उपलब्ध नहीं है। कृपया टाइप करें।",
+    micUnsupported: "इस ब्राउज़र में माइक उपलब्ध नहीं है। प्लीज़ टाइप करें।",
     listening: "सुन रहे हैं... अभी बोलें",
     clear: "साफ़ करें",
-    remaining: "प्रश्न शेष",
+    remaining: "सवाल बाकी",
+    aiFootnote: "AI से गलती हो सकती है। यह सिर्फ सामान्य जानकारी है।",
     starters: [
-      "क्या इसे पहले धोना या उबालना चाहिए?",
-      "1 हिस्से में कितनी शुगर है?",
+      "क्या इसे पहले धोना या उबालना है?",
+      "1 कटोरी में कितनी शुगर है?",
       "यह कितने दिन ताज़ा रहेगा?"
     ]
   },
@@ -75,6 +78,7 @@ const chatCopy: Record<string, {
     listening: "ऐकत आहे... आता बोला",
     clear: "साफ करा",
     remaining: "प्रश्न शिल्लक",
+    aiFootnote: "AI कडून चूक होऊ शकते. ही फक्त सामान्य माहिती आहे.",
     starters: [
       "हे आधी धुवावे की उकळावे?",
       "१ वाट्यामध्ये किती साखर आहे?",
@@ -110,6 +114,7 @@ export function ProduceChatWidget({
   const [micNote, setMicNote] = useState("");
   const [remaining, setRemaining] = useState<number>(10);
   const listRef = useRef<HTMLDivElement | null>(null);
+  const inputRef = useRef<HTMLInputElement | null>(null);
   const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
 
   // Strictly reset conversation whenever qrToken changes (item-scoped chat)
@@ -141,7 +146,8 @@ export function ProduceChatWidget({
   async function sendMessage(textToSend?: string) {
     const clean = (textToSend ?? input).trim();
     if (!clean || busy) return;
-    if (textToSend === undefined) setInput("");
+    // Always clear chat bar immediately so user can type the next question right away
+    setInput("");
     setMicNote("");
 
     const userMsg: ChatMessage = {
@@ -183,6 +189,7 @@ export function ProduceChatWidget({
       ]);
     } finally {
       setBusy(false);
+      inputRef.current?.focus();
     }
   }
 
@@ -210,7 +217,6 @@ export function ProduceChatWidget({
       const transcript = event.results?.[0]?.[0]?.transcript?.trim() || "";
       setListening(false);
       if (transcript) {
-        setInput(transcript);
         void sendMessage(transcript);
       }
     };
@@ -231,7 +237,9 @@ export function ProduceChatWidget({
 
   function clearChat() {
     setMessages([{ id: `welcome-${qrToken}-${Date.now()}`, role: "assistant", text: copy.welcome(produceName) }]);
+    setInput("");
     setMicNote("");
+    inputRef.current?.focus();
   }
 
   return (
@@ -302,6 +310,7 @@ export function ProduceChatWidget({
               🎙️
             </button>
             <input
+              ref={inputRef}
               maxLength={220}
               value={input}
               onChange={(event) => setInput(event.target.value)}
@@ -311,6 +320,7 @@ export function ProduceChatWidget({
               {copy.send}
             </button>
           </form>
+          <div className="chat-disclaimer-foot">{copy.aiFootnote}</div>
         </section>
       ) : null}
 

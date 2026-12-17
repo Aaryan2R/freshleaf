@@ -414,12 +414,13 @@ export default function DashboardPage() {
       <section className="dashboard-content">
         <div className="dashboard-heading">
           <div>
-            <span className="eyebrow">YOUR SHOP</span>
-            <h1>Good to see you, {shop.name}.</h1>
-            <p className="muted">Auto-fill full IFCT/USDA nutrition, kitchen tips, and print shelf QR tags.</p>
+            <span className="eyebrow">ADD &amp; UPDATE STOCK</span>
+            <h1>Manage Produce for {shop.name}</h1>
+            <p className="muted">Auto-fill verified IFCT/USDA nutrition, kitchen tips, and print shelf QR tags.</p>
           </div>
           <div className="dashboard-heading-actions">
-            <Link className="button button-green" href="/dashboard/store">Open My Store &amp; Morning Checklist ({items.length}) →</Link>
+            <Link className="button button-cream" href="/dashboard/profile">⚙️ Profile &amp; Settings</Link>
+            <Link className="button button-green" href="/dashboard/store">← Shop Home ({items.length})</Link>
           </div>
         </div>
         {error ? <div className="form-error" role="alert">{error}</div> : null}

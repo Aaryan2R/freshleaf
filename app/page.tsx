@@ -81,46 +81,46 @@ const localizedCopy: Record<string, {
     chatBannerTitle: "Have a specific question?",
     chatBannerSub: "Chat continuously about this item using voice or text in English, Hindi, or Marathi.",
     openChatBtn: "💬 Open Produce Chat",
-    disclaimer: "General information only—not medical advice. Ask your doctor or dietitian.",
+    disclaimer: "AI can make mistakes. General Indian produce info only.",
     jumpKitchen: "Pick & Wash",
     jumpNutrition: "Nutrition",
     jumpFaq: "FAQs",
     fallbackNotice: "Regional translation not added yet — showing English."
   },
   Hindi: {
-    eyebrow: "आपकी स्थानीय दुकान से ताज़ा",
+    eyebrow: "आपकी लोकल दुकान से ताज़ा",
     fromShop: "दुकान:",
-    outOfStock: "यह उपज अभी इस दुकान में स्टॉक में नहीं है। नए स्टॉक के बारे में दुकानदार से पूछें।",
-    arrived: "आगमन",
+    outOfStock: "यह आइटम अभी दुकान में उपलब्ध नहीं है। नए स्टॉक के लिए दुकानदार से पूछें।",
+    arrived: "आया",
     daysAgo: "दिन पहले",
     today: "आज",
-    daysFreshLeft: "दिन ताज़गी शेष",
-    useSoon: "जल्द उपयोग करें",
-    useToday: "आज ही उपयोग करें (सब्ज़ी / सूप)",
+    daysFreshLeft: "दिन ताज़ा रहेगा",
+    useSoon: "जल्द यूज़ करें",
+    useToday: "आज ही यूज़ करें (सब्ज़ी / सूप)",
     fridgeBadge: "फ्रिज में रखें",
-    roomBadge: "सामान्य तापमान",
+    roomBadge: "बाहर नॉर्मल जगह रखें",
     listen: "पूरा कार्ड सुनें",
     stopListening: "ऑडियो रोकें",
     seniorLabel: "A+ बड़ा टेक्स्ट",
     pickTitle: "ताज़ा कैसे चुनें",
-    washTitle: "सुरक्षित धुलाई व तैयारी",
+    washTitle: "धोने व साफ करने का तरीका",
     usageTitle: "कैसे खाएं / पकाएं",
-    storage: "सहेजने के तरीके",
-    shelfLife: "ताज़गी की अवधि",
+    storage: "घर पर कैसे रखें",
+    shelfLife: "कितने दिन चलेगा",
     days: "दिन",
-    nutrition: "पोषण व मात्रा कैलकुलेटर",
-    portionLabel: "घरेलू माप चुनें (तराज़ू की ज़रूरत नहीं):",
-    safeDailyTitle: "सामान्य दैनिक मात्रा",
-    faqTitle: "तुरंत उत्तर (FAQs)",
-    faqSub: "किसी भी प्रश्न पर टैप करें।",
-    chatBannerTitle: "कोई और सवाल है?",
-    chatBannerSub: "बोलकर या लिखकर इस उपज के बारे में लगातार चैट करें।",
+    nutrition: "पोषण और मात्रा कैलकुलेटर",
+    portionLabel: "घर का माप चुनें (बिना तराज़ू के):",
+    safeDailyTitle: "सामान्य रोज़ाना मात्रा",
+    faqTitle: "अक्सर पूछे जाने वाले सवाल (FAQs)",
+    faqSub: "तुरंत जवाब देखने के लिए किसी भी सवाल पर टैप करें।",
+    chatBannerTitle: "कोई और सवाल पूछना है?",
+    chatBannerSub: "बोलकर या टाइप करके इस आइटम के बारे में चैट करें।",
     openChatBtn: "💬 चैट खोलें",
-    disclaimer: "यह सामान्य जानकारी है, डॉक्टर की सलाह का विकल्प नहीं। अपने डॉक्टर या डायटिशियन से पूछें।",
+    disclaimer: "AI से गलती हो सकती है। यह सिर्फ सामान्य जानकारी है।",
     jumpKitchen: "चुनना व धोना",
     jumpNutrition: "पोषण",
-    jumpFaq: "सवाल-जवाब",
-    fallbackNotice: "हिन्दी अनुवाद उपलब्ध नहीं है — अंग्रेज़ी में दिखाया जा रहा है।"
+    jumpFaq: "FAQs",
+    fallbackNotice: "हिन्दी अनुवाद अभी जोड़ा नहीं गया — अंग्रेज़ी में दिखाया जा रहा है।"
   },
   Marathi: {
     eyebrow: "तुमच्या स्थानिक दुकानातून ताजे",
@@ -151,7 +151,7 @@ const localizedCopy: Record<string, {
     chatBannerTitle: "आणखी काही प्रश्न आहेत?",
     chatBannerSub: "बोलून किंवा लिहून या उत्पादनाबद्दल सविस्तर चॅट करा.",
     openChatBtn: "💬 चॅट उघडा",
-    disclaimer: "ही सामान्य माहिती आहे, डॉक्टरांच्या सल्ल्याचा पर्याय नाही. तुमच्या डॉक्टर किंवा आहारतज्ज्ञांना विचारा.",
+    disclaimer: "AI कडून चूक होऊ शकते. ही फक्त सामान्य माहिती आहे.",
     jumpKitchen: "निवड व स्वच्छता",
     jumpNutrition: "पोषणमूल्ये",
     jumpFaq: "प्रश्नोत्तरे",
@@ -160,6 +160,14 @@ const localizedCopy: Record<string, {
 };
 
 function LandingPage() {
+  useEffect(() => {
+    fetch("/api/shop", { cache: "no-store" })
+      .then((res) => {
+        if (res.ok) window.location.replace("/dashboard/store");
+      })
+      .catch(() => {});
+  }, []);
+
   return (
     <main>
       <Navbar variant="public" />
@@ -288,7 +296,17 @@ function ProduceScannerView({ token }: { token: string }) {
     if (!("speechSynthesis" in window) || !text) return;
     window.speechSynthesis.cancel();
     const speech = new SpeechSynthesisUtterance(text);
-    speech.lang = lang === "Hindi" ? "hi-IN" : lang === "Marathi" ? "mr-IN" : "en-IN";
+    const targetLang = lang === "Hindi" ? "hi-IN" : lang === "Marathi" ? "mr-IN" : "en-IN";
+    speech.lang = targetLang;
+    const voices = window.speechSynthesis.getVoices();
+    if (voices.length) {
+      const prefix = targetLang.slice(0, 2).toLowerCase();
+      const exact = voices.find((v) => v.lang.toLowerCase() === targetLang.toLowerCase());
+      const sameLang = voices.find((v) => v.lang.toLowerCase().startsWith(`${prefix}-`) || v.lang.toLowerCase() === prefix);
+      if (exact) speech.voice = exact;
+      else if (sameLang) speech.voice = sameLang;
+    }
+    speech.rate = lang === "Hindi" ? 0.96 : 1.0;
     speech.onend = () => setSpeaking(false);
     speech.onerror = () => setSpeaking(false);
     setSpeaking(true);
@@ -562,7 +580,6 @@ function ProduceScannerView({ token }: { token: string }) {
             ) : null}
 
             <p className="source-note">Values scaled for <b>{portionGrams} g</b> · Source: {item.nutrition_source || "Not recorded"}.</p>
-            <p className="source-note">Ask your doctor or dietitian about personal portion size.</p>
           </section>
 
           {/* Pre-approved Offline FAQs */}

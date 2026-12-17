@@ -3,6 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import { getShopSession } from "../../../lib/shop-session";
 import { askProvider } from "../../../lib/ai-provider";
 import { lookupIndianFood, lookupInternationalFood, lookupProducePhoto, type NutritionLookup } from "../../../lib/food-data";
+import { checkRateLimit } from "../../../lib/rate-limit";
 import type { FaqItem } from "../../../lib/produce-types";
 
 const aiProviders = [
@@ -267,27 +268,27 @@ function buildDefaultFaqs(produceName: string, storageTip: string, washTip: stri
     },
     {
       q_en: "Should I wash, peel, or boil it first?",
-      q_hi: "क्या इसे धोना, छीलना या उबालना ज़रूरी है?",
+      q_hi: "क्या इसे पहले धोना, छीलना या उबालना चाहिए?",
       q_mr: "हे धुवावे, सोलावे की आधी उकळावे?",
       a_en: washTip || "Wash thoroughly under clean running water before cutting or cooking.",
-      a_hi: "काटने या पकाने से पहले साफ बहते पानी से अच्छी तरह धो लें।",
+      a_hi: "काटने या बनाने से पहले साफ पानी से अच्छे से धो लें।",
       a_mr: "कापण्यापूर्वी किंवा शिजवण्यापूर्वी स्वच्छ वाहत्या पाण्याने नीट धुवा."
     },
     {
-      q_en: "What is a typical everyday serving?",
-      q_hi: "एक सामान्य सर्विंग कितनी होती है?",
+      q_en: "How much is a normal daily serving?",
+      q_hi: "एक दिन में कितना खाना सही रहता है?",
       q_mr: "दररोजचे सामान्य प्रमाण किती असावे?",
-      a_en: safeDaily || `A common household serving is ${portionUnit} (~${portionGrams} g). Ask your doctor or dietitian for personal limits.`,
-      a_hi: `एक सामान्य घरेलू सर्विंग लगभग ${portionGrams} ग्राम होती है। अपनी सेहत के अनुसार डॉक्टर से सलाह लें।`,
-      a_mr: `सामान्य घरगुती प्रमाण सुमारे ${portionGrams} ग्रॅम असते. वैयक्तिक मर्यादेसाठी डॉक्टरांचा सल्ला घ्या.`
+      a_en: safeDaily || `A normal Indian home serving is ${portionUnit} (~${portionGrams} g) as part of a balanced meal.`,
+      a_hi: `एक सामान्य घर की सर्विंग लगभग ${portionGrams} ग्राम (${portionUnit}) होती है।`,
+      a_mr: `सामान्य घरगुती प्रमाण सुमारे ${portionGrams} ग्रॅम असते.`
     },
     {
-      q_en: "Can someone with diabetes eat this?",
-      q_hi: "क्या मधुमेह (शुगर) वाले लोग इसे खा सकते हैं?",
-      q_mr: "मधुमेह असलेले लोक हे खाऊ शकतात का?",
-      a_en: "Check the carbohydrate and sugar values per 100 g above and discuss portion size with your doctor or dietitian.",
-      a_hi: "ऊपर दिए गए प्रति 100 ग्राम कार्ब और शुगर मान देखें और सही मात्रा के लिए अपने डॉक्टर या डायटिशियन से पूछें।",
-      a_mr: "वरील प्रति १०० ग्रॅम कर्बोदके व साखरेचे प्रमाण पहा आणि योग्य प्रमाणासाठी तुमच्या डॉक्टरांना विचारा."
+      q_en: "How much carbs and sugar does it have?",
+      q_hi: "इसमें कितने कार्ब्स और शुगर होते हैं?",
+      q_mr: "यात किती कर्बोदके आणि साखर असते?",
+      a_en: "Use the portion calculator above to check exact calories, carbohydrates, sugar, fibre, and vitamins for 1 piece, 1 katori, or 1 pao.",
+      a_hi: "ऊपर दिए गए पोर्शन कैलकुलेटर में 1 पीस, 1 कटोरी या 1 पाव के हिसाब से कार्ब्स और शुगर देख सकते हैं।",
+      a_mr: "वरील पोर्शन कॅल्क्युलेटरमध्ये १ पीस, १ वाटी किंवा १ पाव प्रमाणे अचूक साखर व कर्बोदके पहा."
     }
   ];
 }
@@ -354,6 +355,13 @@ export async function POST(request: NextRequest) {
     }
 
     if (body.action === "suggest_item") {
+      const sugLimit = checkRateLimit(`suggest:${session.shopId}`, 25, 15 * 60 * 1000);
+      if (!sugLimit.allowed) {
+        return NextResponse.json(
+          { error: "Auto-fill limit reached briefly. Please try again in a few minutes." },
+          { status: 429, headers: { "Retry-After": String(sugLimit.retryAfterSeconds) } }
+        );
+      }
       const name = String(body.name || "").trim();
       const regionDataset = body.regionDataset;
       if (!name || name.length > 100) {
@@ -418,22 +426,25 @@ export async function POST(request: NextRequest) {
             ai.provider,
             ai.model,
             [
-              "For the named produce, return ONLY a compact valid JSON object (no markdown) with practical Indian-kitchen & retail details.",
-              "Never say a food is 'safe for diabetics' or a 'cure'. For general serving size use general healthy-adult culinary guidance + 'consult doctor if diabetic'.",
+              "For the named produce, return ONLY a compact valid JSON object (no markdown) tailored strictly to Indian households, Indian weather, and Indian cooking (sabzi, dal, salad, raita, chutney, katori/pao).",
+              "IMPORTANT LANGUAGE RULES:",
+              "- Hindi (*_hi): Use simple, natural everyday spoken Indian Hindi (bolchal ki Hindi in easy Devanagari using familiar words like फ्रिज, शुगर, कार्ब्स, पानी, उबालकर, कटोरी, पीस, दिन). NEVER use heavy Sanskritized words (like संग्रहण, आहारतज्ज्ञ, मधुमेह) and NEVER mix Marathi words into Hindi.",
+              "- Marathi (*_mr): Use clean, natural everyday Marathi.",
+              "- NEVER write 'ask your doctor', 'consult your doctor/dietitian', 'safe for diabetics', or 'cure'. Give clear practical culinary/serving guidance.",
               "Keys required:",
               '"name_hi": Hindi name (Devanagari), "name_mr": Marathi name (Devanagari),',
-              '"storage_tip": English storage tip (<=130 chars), "storage_hi": Hindi, "storage_mr": Marathi,',
-              '"pick_en": how shopper picks a fresh one at stall (<=120 chars), "pick_hi": Hindi, "pick_mr": Marathi,',
-              '"wash_en": safe wash/prep e.g. wash/soak/peel/boil or cook first (<=130 chars), "wash_hi": Hindi, "wash_mr": Marathi,',
-              '"usage_en": how to consume e.g. raw salad vs boil/cook first in Indian dishes (<=130 chars), "usage_hi": Hindi, "usage_mr": Marathi,',
-              '"portion_unit_en": e.g. "1 medium tomato" or "1 cup florets", "portion_unit_hi": Hindi, "portion_unit_mr": Marathi,',
+              '"storage_tip": Indian home storage tip in English (<=130 chars), "storage_hi": Hindi, "storage_mr": Marathi,',
+              '"pick_en": how Indian buyer picks a fresh one at stall (<=120 chars), "pick_hi": Hindi, "pick_mr": Marathi,',
+              '"wash_en": Indian kitchen wash/prep e.g. salt/haldi soak, peel, or boil/steam first (<=130 chars), "wash_hi": Hindi, "wash_mr": Marathi,',
+              '"usage_en": how Indians eat/cook it e.g. raw salad vs boil/cook first in sabzi/dal/soup (<=130 chars), "usage_hi": Hindi, "usage_mr": Marathi,',
+              '"portion_unit_en": e.g. "1 medium piece" or "1 katori", "portion_unit_hi": Hindi, "portion_unit_mr": Marathi,',
               '"portion_grams": integer grams of that household portion (20 to 300),',
-              '"safe_daily_en": general daily culinary serving note without medical claims (<=130 chars), "safe_daily_hi": Hindi, "safe_daily_mr": Marathi,',
-              '"vendor_pitch_en": 1-line tip for shopkeeper to explain taste/value to buyers (<=130 chars), "vendor_pitch_hi": Hindi, "vendor_pitch_mr": Marathi,',
-              '"zero_waste_en": 1-line kitchen idea when produce softens e.g. soup/chutney (<=110 chars), "zero_waste_hi": Hindi, "zero_waste_mr": Marathi,',
+              '"safe_daily_en": practical everyday Indian serving note e.g. "1–2 medium pieces or 1 katori daily in balanced Indian meals" (<=130 chars), "safe_daily_hi": Hindi, "safe_daily_mr": Marathi,',
+              '"vendor_pitch_en": 1-line tip for Indian shopkeeper to explain taste/value to buyers (<=130 chars), "vendor_pitch_hi": Hindi, "vendor_pitch_mr": Marathi,',
+              '"zero_waste_en": 1-line Indian kitchen idea when produce softens e.g. bhaji/soup/chutney (<=110 chars), "zero_waste_hi": Hindi, "zero_waste_mr": Marathi,',
               '"shelf_life_days": integer days (1 to 30),',
               '"gi": typical published Glycemic Index integer (10 to 95) or null if negligible carbs,',
-              '"faq": array of 4 short Q&A objects [{"q_en","q_hi","q_mr","a_en","a_hi","a_mr"}] covering picking fresh, wash/boil prep, everyday serving, and general nutrition/diabetes note.'
+              '"faq": array of 4 short Q&A objects [{"q_en","q_hi","q_mr","a_en","a_hi","a_mr"}] covering picking fresh, wash/boil prep, daily Indian serving, and carbs/sugar balance.'
             ].join(" "),
             JSON.stringify({ produce: nutrition.name })
           );
@@ -487,7 +498,7 @@ export async function POST(request: NextRequest) {
       if (!storageTip) storageTip = "Store in a cool, dry, well-ventilated spot or refrigerate once cut.";
       if (!pickEn) pickEn = "Choose firm, blemish-free produce with natural colour and fresh aroma.";
       if (!washEn) washEn = "Wash thoroughly in clean running water (or soak 10 min in mild salt water) before use.";
-      if (!safeDailyEn) safeDailyEn = `Typical household serving: ${portionUnitEn} (~${portionGrams} g). Ask your doctor about personal limits.`;
+      if (!safeDailyEn) safeDailyEn = `Typical Indian home serving: ${portionUnitEn} (~${portionGrams} g) as part of a balanced meal.`;
       if (!vendorPitchEn) vendorPitchEn = `Fresh ${nutrition.name} — great for everyday Indian cooking and quick meals.`;
       if (!zeroWasteEn) zeroWasteEn = "Use softened pieces same day in soups, curries, chutneys, or gravies.";
       if (!faq.length) {

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import { Navbar } from "../../components/Navbar";
 import { downloadRecoveryCode } from "../../lib/download-recovery-code";
 
@@ -17,6 +17,14 @@ export default function RegisterPage() {
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    fetch("/api/shop", { cache: "no-store" })
+      .then((res) => {
+        if (res.ok) window.location.replace("/dashboard/store");
+      })
+      .catch(() => {});
+  }, []);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

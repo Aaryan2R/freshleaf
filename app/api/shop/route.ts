@@ -57,7 +57,27 @@ function createRecoveryCode() {
 export async function GET(request: NextRequest) {
   const session = getShopSession(request);
   if (!session) return NextResponse.json({ error: "Sign in required." }, { status: 401 });
-  return NextResponse.json({ shop: { id: session.shopId, name: session.shopName } });
+  try {
+    const db = supabaseAdmin();
+    const { data, error } = await db
+      .from("shops")
+      .select("id,name,email,phone,created_at")
+      .eq("id", session.shopId)
+      .maybeSingle();
+    if (error) throw error;
+    if (!data) return NextResponse.json({ error: "Shop not found." }, { status: 404 });
+    return NextResponse.json({
+      shop: {
+        id: data.id,
+        name: data.name,
+        email: data.email || "",
+        phone: data.phone || "",
+        createdAt: data.created_at || ""
+      }
+    });
+  } catch {
+    return NextResponse.json({ shop: { id: session.shopId, name: session.shopName } });
+  }
 }
 
 export async function POST(request: NextRequest) {
@@ -81,6 +101,14 @@ export async function POST(request: NextRequest) {
     const db = supabaseAdmin();
 
     if (body.action === "register") {
+      const ip = clientIp(request);
+      const regLimit = checkRateLimit(`register:ip:${ip}`, 10, 15 * 60 * 1000);
+      if (!regLimit.allowed) {
+        return NextResponse.json(
+          { error: "Too many registration attempts. Please try again in a few minutes." },
+          { status: 429, headers: { "Retry-After": String(regLimit.retryAfterSeconds) } }
+        );
+      }
       const name = String(body.name || "").trim();
       const email = normalizeEmail(body.email);
       const phone = normalizePhone(body.phone);
@@ -268,6 +296,76 @@ export async function POST(request: NextRequest) {
       if (!updated.data) {
         return NextResponse.json({ error: "That recovery code was already used. Sign in or use your latest code." }, { status: 409 });
       }
+      return NextResponse.json({ ok: true, recoveryCode: nextRecoveryCode });
+    }
+
+    if (body.action === "update_profile") {
+      const session = getShopSession(request);
+      if (!session) return NextResponse.json({ error: "Sign in first." }, { status: 401 });
+      const name = String(body.name || "").trim();
+      const phone = normalizePhone(body.phone);
+      if (!name) return NextResponse.json({ error: "Enter a shop name." }, { status: 400 });
+      if (name.length > 120) return NextResponse.json({ error: "Shop name must be 120 characters or fewer." }, { status: 400 });
+
+      if (phone) {
+        const conflict = await db
+          .from("shops")
+          .select("id")
+          .in("phone", phoneVariants(phone))
+          .neq("id", session.shopId)
+          .limit(1)
+          .maybeSingle();
+        if (conflict.error) throw conflict.error;
+        if (conflict.data) {
+          return NextResponse.json({ error: "That phone number is already linked to another shop." }, { status: 409 });
+        }
+      }
+
+      const updated = await db
+        .from("shops")
+        .update({ name, phone })
+        .eq("id", session.shopId)
+        .select("id,name,email,phone,created_at")
+        .maybeSingle();
+      if (updated.error) {
+        if (updated.error.code === "23505") {
+          return NextResponse.json({ error: "That phone number is already registered to another shop." }, { status: 409 });
+        }
+        throw updated.error;
+      }
+      if (!updated.data) return NextResponse.json({ error: "Shop not found." }, { status: 404 });
+
+      assertShopSessionConfigured();
+      const response = NextResponse.json({
+        ok: true,
+        shop: {
+          id: updated.data.id,
+          name: updated.data.name,
+          email: updated.data.email || "",
+          phone: updated.data.phone || "",
+          createdAt: updated.data.created_at || ""
+        }
+      });
+      setShopSession(response, { id: updated.data.id, name: updated.data.name }, secure);
+      return response;
+    }
+
+    if (body.action === "regenerate_recovery_code") {
+      const session = getShopSession(request);
+      if (!session) return NextResponse.json({ error: "Sign in first." }, { status: 401 });
+      const currentPin = String(body.currentPin || "");
+      if (!currentPin) return NextResponse.json({ error: "Enter your current PIN." }, { status: 400 });
+      const shopRow = await db.from("shops").select("pin_hash").eq("id", session.shopId).maybeSingle();
+      if (shopRow.error) throw shopRow.error;
+      if (!shopRow.data || !(await bcrypt.compare(currentPin, shopRow.data.pin_hash))) {
+        return NextResponse.json({ error: "Current PIN is incorrect." }, { status: 401 });
+      }
+      const nextRecoveryCode = createRecoveryCode();
+      const updated = await db
+        .from("shops")
+        .update({ recovery_code_hash: await bcrypt.hash(nextRecoveryCode, 12) })
+        .eq("id", session.shopId);
+      if (updated.error) throw updated.error;
       return NextResponse.json({ ok: true, recoveryCode: nextRecoveryCode });
     }
 
