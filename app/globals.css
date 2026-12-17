@@ -423,8 +423,16 @@ button, a { -webkit-tap-highlight-color: transparent; }
   .nav-shop-badge { max-width: none; width: fit-content; }
 }
 @media (max-width: 560px) {
-  .nav-pill { padding: 6px 10px; font-size: 12px; }
-  .brand { font-size: 19px; }
+  .site-nav { width: calc(100% - 20px); gap: 6px; }
+  .nav-left { gap: 6px; min-width: 0; }
+  .nav-pill { padding: 5px 8px; font-size: 11px; white-space: nowrap; }
+  .brand { font-size: 16.5px; gap: 6px; }
+  .brand::before { width: 25px; height: 25px; font-size: 14px; }
+  .nav-customer-right { gap: 6px; flex-shrink: 0; }
+  .senior-toggle { min-height: 34px; padding: 0 9px; font-size: 11px; white-space: nowrap; }
+  .language-select select { width: 92px; min-height: 34px; padding: 0 6px; font-size: 11px; }
+  .chat-widget-root { right: 10px; left: 10px; bottom: 10px; align-items: flex-end; }
+  .chat-window { width: 100%; max-width: 380px; }
   .hero { padding: 42px 20px 56px; }
   .hero h1 { font-size: 46px; }
   .hero-copy > p { font-size: 14px; }
@@ -446,7 +454,6 @@ button, a { -webkit-tap-highlight-color: transparent; }
   .dashboard-qr img { width: 90px; height: 90px; }
   .nutrition-grid { grid-template-columns: 1fr; }
   .kitchen-strip { grid-template-columns: 1fr; }
-  .chat-widget-root { right: 12px; bottom: 12px; }
   .customer-shell { padding-bottom: 84px; }
   .language-select span.lang-label-text { display: none; }
 }

@@ -137,6 +137,15 @@ export function ProduceChatWidget({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [qrToken]);
 
+  // Update untouched initial welcome bubble when language or produceName changes
+  useEffect(() => {
+    setMessages((prev) =>
+      prev.map((m) =>
+        m.id === `welcome-${qrToken}` ? { ...m, text: copy.welcome(produceName) } : m
+      )
+    );
+  }, [qrToken, language, produceName, copy]);
+
   useEffect(() => {
     if (listRef.current) {
       listRef.current.scrollTop = listRef.current.scrollHeight;
