@@ -191,3 +191,20 @@ drop policy if exists "shop can update own stock" on public.stock;
 drop policy if exists "public write logs" on public.logs;
 drop policy if exists "invite code read" on public.invite_codes;
 drop policy if exists "invite code update" on public.invite_codes;
+
+create index if not exists stock_shop_id_idx on public.stock (shop_id);
+create index if not exists stock_item_id_idx on public.stock (item_id);
+create index if not exists logs_qr_token_idx on public.logs (qr_token);
+
+do $$
+begin
+    if exists (
+        select 1
+        from pg_proc p
+        join pg_namespace n on n.oid = p.pronamespace
+        where n.nspname = 'public' and p.proname = 'rls_auto_enable'
+    ) then
+        revoke all on function public.rls_auto_enable() from public, anon, authenticated;
+    end if;
+end
+$$;

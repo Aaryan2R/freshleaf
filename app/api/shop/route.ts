@@ -353,6 +353,13 @@ export async function POST(request: NextRequest) {
     if (body.action === "regenerate_recovery_code") {
       const session = getShopSession(request);
       if (!session) return NextResponse.json({ error: "Sign in first." }, { status: 401 });
+      const pinLimit = checkRateLimit(`pin-verify:${session.shopId}`, 5, 15 * 60 * 1000);
+      if (!pinLimit.allowed) {
+        return NextResponse.json(
+          { error: "Too many incorrect PIN attempts. Try again in 15 minutes." },
+          { status: 429, headers: { "Retry-After": String(pinLimit.retryAfterSeconds) } }
+        );
+      }
       const currentPin = String(body.currentPin || "");
       if (!currentPin) return NextResponse.json({ error: "Enter your current PIN." }, { status: 400 });
       const shopRow = await db.from("shops").select("pin_hash").eq("id", session.shopId).maybeSingle();
@@ -360,6 +367,7 @@ export async function POST(request: NextRequest) {
       if (!shopRow.data || !(await bcrypt.compare(currentPin, shopRow.data.pin_hash))) {
         return NextResponse.json({ error: "Current PIN is incorrect." }, { status: 401 });
       }
+      clearRateLimit(`pin-verify:${session.shopId}`);
       const nextRecoveryCode = createRecoveryCode();
       const updated = await db
         .from("shops")
@@ -372,6 +380,13 @@ export async function POST(request: NextRequest) {
     if (body.action === "reset_pin") {
       const session = getShopSession(request);
       if (!session) return NextResponse.json({ error: "Sign in first." }, { status: 401 });
+      const pinLimit = checkRateLimit(`pin-verify:${session.shopId}`, 5, 15 * 60 * 1000);
+      if (!pinLimit.allowed) {
+        return NextResponse.json(
+          { error: "Too many incorrect PIN attempts. Try again in 15 minutes." },
+          { status: 429, headers: { "Retry-After": String(pinLimit.retryAfterSeconds) } }
+        );
+      }
       const currentPin = String(body.currentPin || "");
       const pin = String(body.pin || "");
       const confirmPin = String(body.confirmPin || "");
@@ -383,6 +398,7 @@ export async function POST(request: NextRequest) {
       if (!shopRow.data || !(await bcrypt.compare(currentPin, shopRow.data.pin_hash))) {
         return NextResponse.json({ error: "Current PIN is incorrect." }, { status: 401 });
       }
+      clearRateLimit(`pin-verify:${session.shopId}`);
       const updated = await db.from("shops").update({ pin_hash: await bcrypt.hash(pin, 12) }).eq("id", session.shopId);
       if (updated.error) throw updated.error;
       return NextResponse.json({ ok: true });
@@ -393,6 +409,7 @@ export async function POST(request: NextRequest) {
     if (error instanceof InputError) {
       return NextResponse.json({ error: error.message }, { status: 400 });
     }
-    return NextResponse.json({ error: error instanceof Error ? error.message : "Shop request failed." }, { status: 500 });
+    console.error("[api/shop] unexpected error:", error);
+    return NextResponse.json({ error: "Shop request failed." }, { status: 500 });
   }
 }

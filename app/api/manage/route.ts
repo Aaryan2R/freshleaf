@@ -577,11 +577,11 @@ export async function POST(request: NextRequest) {
     if (body.action === "update_item") {
       const itemId = String(body.itemId || "").trim();
       if (!itemId) return NextResponse.json({ error: "Select an item to edit." }, { status: 400 });
-      const item = parseItemInput(body);
-      if (typeof item === "string") return NextResponse.json({ error: item }, { status: 400 });
       const access = await itemShopAccess(db, session.shopId, itemId);
       if (!access.owned) return NextResponse.json({ error: "This item is not in your store." }, { status: 404 });
       if (access.shared) return NextResponse.json({ error: "This item is shared with another shop and cannot be edited here." }, { status: 409 });
+      const item = parseItemInput(body);
+      if (typeof item === "string") return NextResponse.json({ error: item }, { status: 400 });
       const existing = await db.from("items")
         .select("id,names,card,nutrition,photo_url,gi,faq")
         .eq("id", itemId)
@@ -712,6 +712,7 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({ error: "Unknown action." }, { status: 400 });
   } catch (error) {
-    return NextResponse.json({ error: error instanceof Error ? error.message : "Request failed." }, { status: 500 });
+    console.error("[api/manage] unexpected error:", error);
+    return NextResponse.json({ error: "Unable to process request." }, { status: 500 });
   }
 }

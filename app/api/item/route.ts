@@ -3,8 +3,8 @@ import { createClient } from "@supabase/supabase-js";
 
 export async function GET(request: NextRequest) {
   const token = String(request.nextUrl.searchParams.get("token") || "").trim();
-  if (!token) {
-    return NextResponse.json({ error: "Missing item token." }, { status: 400 });
+  if (!token || token.length > 128) {
+    return NextResponse.json({ error: "Missing or invalid item token." }, { status: 400 });
   }
 
   const url = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -53,5 +53,5 @@ export async function GET(request: NextRequest) {
       in_stock: stockResult.data.in_stock
     },
     item: itemResult.data
-  });
+  }, { headers: { "Cache-Control": "no-store" } });
 }
