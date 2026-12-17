@@ -261,10 +261,122 @@ button, a { -webkit-tap-highlight-color: transparent; }
 @media print {
   body * { visibility: hidden; }
   .print-modal-backdrop { position: static; background: none; padding: 0; }
-  .print-modal { box-shadow: none; border: 0; padding: 0; }
-  .print-tag-card, .print-tag-card * { visibility: visible; }
+  .print-modal { box-shadow: none; border: 0; padding: 0; width: 100%; max-height: none; overflow: visible; }
+  .print-tag-card, .print-tag-card *, .bulk-print-grid, .bulk-print-grid * { visibility: visible; }
   .print-modal-actions { display: none !important; }
 }
+
+/* Customer Upgrades: Senior Mode, Traffic Lights, Freshness, Kitchen Strip, Portions, FAQ, Floating Chat */
+.customer-controls { display: flex; align-items: center; gap: 8px; }
+.senior-toggle { min-height: 36px; padding: 0 11px; border: 1px solid #dcd4c0; border-radius: 999px; background: var(--white); color: var(--green-deep); font-size: 12px; font-weight: 700; cursor: pointer; }
+.senior-toggle.is-active { border-color: var(--green); background: var(--green); color: var(--white); }
+
+.customer-shell.is-senior .produce-content h1 { font-size: 46px; }
+.customer-shell.is-senior .info-section h2 { font-size: 26px; }
+.customer-shell.is-senior .info-section p,
+.customer-shell.is-senior .kitchen-card p,
+.customer-shell.is-senior .nutrition-cell,
+.customer-shell.is-senior .faq-answer p { font-size: 17px; line-height: 1.7; }
+.customer-shell.is-senior .listen-button { padding: 12px 20px; font-size: 15px; }
+
+.signal-badges { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.signal-pill { padding: 5px 11px; border-radius: 999px; font-size: 11px; font-weight: 700; }
+.signal-pill.is-low { background: #dcefdc; color: #24633b; }
+.signal-pill.is-medium { background: #fff0d6; color: #78520a; }
+.signal-pill.is-high { background: #f8e2de; color: #963b2f; }
+.signal-pill.is-storage { background: #e3eef8; color: #23537c; }
+
+.freshness-box { margin-top: 14px; padding: 12px 14px; border: 1px solid #e6decb; border-radius: 8px; background: #fbf8ef; }
+.freshness-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 12px; color: var(--green-deep); margin-bottom: 8px; }
+.freshness-track { height: 8px; border-radius: 999px; background: #e6decb; overflow: hidden; }
+.freshness-fill { height: 100%; border-radius: 999px; transition: width .3s ease; }
+.freshness-fill.is-fresh { background: #3b8a57; }
+.freshness-fill.is-use_soon { background: #d68c27; }
+.freshness-fill.is-use_today { background: #b94d3c; }
+.zero-waste-note { margin: 8px 0 0 !important; font-size: 12px !important; color: #78520a !important; font-weight: 600; }
+
+.kitchen-strip { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.kitchen-card { padding: 14px; border: 1px solid #e6decb; border-radius: 8px; background: #fbf8ef; }
+.kitchen-icon { font-size: 20px; display: block; margin-bottom: 6px; }
+.kitchen-card h3 { margin: 0 0 6px; font-family: "DM Serif Display", Georgia, serif; font-size: 17px; font-weight: 400; color: var(--green-deep); }
+.kitchen-card p { margin: 0; font-size: 12.5px; line-height: 1.55; color: #4d5c51; }
+
+.portion-prompt { margin: 0 0 8px !important; font-size: 12px !important; font-weight: 700; color: var(--green-deep) !important; }
+.portion-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.portion-chip { padding: 8px 12px; border: 1px solid #dcd4c0; border-radius: 999px; background: var(--cream); color: var(--green-deep); font-size: 12px; font-weight: 700; cursor: pointer; }
+.portion-chip.is-selected { border-color: var(--green); background: var(--green); color: var(--white); }
+.safe-daily-box { margin-top: 12px; padding: 11px 13px; border-left: 3px solid var(--green); border-radius: 6px; background: #edf5e9; font-size: 12.5px; line-height: 1.55; color: var(--green-deep); }
+
+.faq-list { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+.faq-item { border: 1px solid #e6decb; border-radius: 8px; background: #fbf8ef; overflow: hidden; }
+.faq-trigger { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 13px 14px; border: 0; background: transparent; color: var(--green-deep); font-size: 13px; font-weight: 700; text-align: left; cursor: pointer; }
+.faq-answer { padding: 0 14px 14px; }
+.faq-answer p { margin: 0 0 8px; font-size: 13px; line-height: 1.6; color: #4f5e53; }
+
+.chat-cta-box { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding: 18px; border: 1px solid #dcd4c0; border-radius: 9px; background: #edf5e9; margin-top: 24px; }
+.chat-cta-box h2 { margin: 0 0 4px; }
+.chat-cta-box p { margin: 0; font-size: 12.5px; }
+
+/* Floating ChatGPT-style Continuous Chat Bubble & Window */
+.chat-widget-root { position: fixed; right: 20px; bottom: 20px; z-index: 90; display: flex; flex-direction: column; align-items: flex-end; gap: 12px; }
+.chat-fab { display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 18px; border: 0; border-radius: 999px; background: var(--green); color: var(--white); font-size: 13px; font-weight: 700; box-shadow: 0 10px 26px rgba(23, 54, 37, 0.35); cursor: pointer; }
+.chat-fab:hover { background: var(--green-deep); transform: translateY(-1px); }
+.chat-window { width: min(380px, calc(100vw - 24px)); height: min(540px, calc(100vh - 104px)); display: flex; flex-direction: column; border: 1px solid #d5cebc; border-radius: 14px; background: var(--white); box-shadow: 0 20px 50px rgba(16, 42, 27, 0.28); overflow: hidden; }
+.chat-window-header { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 13px 15px; background: var(--green); color: var(--cream); }
+.chat-window-header strong { display: block; font-size: 14px; }
+.chat-window-header span { display: block; font-size: 11px; color: #c7d9c4; }
+.chat-header-actions { display: flex; gap: 6px; }
+.chat-header-btn { border: 1px solid rgba(255,255,255,0.28); border-radius: 6px; background: transparent; color: var(--cream); padding: 4px 8px; font-size: 11px; font-weight: 700; cursor: pointer; }
+.chat-messages { flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 10px; background: #faf6eb; }
+.chat-bubble-row { display: flex; }
+.chat-bubble-row.is-user { justify-content: flex-end; }
+.chat-bubble-row.is-assistant { justify-content: flex-start; }
+.chat-bubble { max-width: 85%; padding: 10px 12px; border-radius: 12px; font-size: 13px; line-height: 1.5; white-space: pre-wrap; }
+.chat-bubble.is-user { background: var(--green); color: var(--white); border-bottom-right-radius: 4px; }
+.chat-bubble.is-assistant { background: var(--white); color: var(--ink); border: 1px solid #e2dac6; border-bottom-left-radius: 4px; }
+.chat-bubble.is-typing { color: var(--muted); font-style: italic; }
+.chat-bubble p { margin: 0; }
+.chat-speak-btn { margin-top: 6px; padding: 3px 8px; border: 1px solid #d8ddce; border-radius: 999px; background: #edf2e8; color: var(--green); font-size: 11px; font-weight: 700; cursor: pointer; }
+.chat-starters { display: flex; gap: 6px; overflow-x: auto; padding: 8px 12px; border-top: 1px solid #ebe4d2; background: var(--white); }
+.chat-starter-chip { flex-shrink: 0; border: 1px solid #dcd4c0; border-radius: 999px; background: var(--cream); color: var(--green-deep); padding: 5px 10px; font-size: 11px; font-weight: 600; cursor: pointer; }
+.chat-starter-chip:hover { border-color: var(--green); background: var(--green-soft); }
+.chat-mic-note { padding: 6px 12px; background: #fff0d6; color: #78520a; font-size: 11px; font-weight: 600; }
+.chat-mic-note.is-listening { background: #f8e6e1; color: #8d342b; }
+.chat-input-bar { display: flex; align-items: center; gap: 6px; padding: 10px; border-top: 1px solid #e6decb; background: var(--white); }
+.chat-mic-btn { width: 38px; height: 38px; flex-shrink: 0; border: 1px solid #dcd4c0; border-radius: 50%; background: var(--cream); cursor: pointer; font-size: 16px; }
+.chat-mic-btn.is-listening { border-color: var(--red); background: #f8e6e1; }
+.chat-input-bar input { flex: 1; min-width: 0; min-height: 38px; padding: 0 10px; border: 1px solid #dcd4c0; border-radius: 8px; font-size: 13px; background: var(--white); }
+.chat-send-btn { min-height: 38px; padding: 0 13px; border: 0; border-radius: 8px; background: var(--red); color: var(--white); font-size: 12px; font-weight: 700; cursor: pointer; }
+.chat-send-btn:disabled { opacity: .55; cursor: not-allowed; }
+
+/* Shopkeeper Upgrades: Photo preview, Spoilage alert, Morning Mandi bar, Vendor Cheat Sheet, Bulk Print */
+.dash-photo-preview { display: flex; align-items: center; gap: 10px; margin: 12px 0; padding: 8px 10px; border: 1px solid #e2dac6; border-radius: 7px; background: #fbf8ef; font-size: 12px; font-weight: 700; color: var(--green); }
+.dash-photo-preview img { width: 52px; height: 52px; border-radius: 6px; object-fit: cover; }
+
+.spoilage-banner { margin-bottom: 16px; padding: 13px 16px; border: 1px solid #e6b8ad; border-left: 4px solid var(--red); border-radius: 8px; background: #fdf0ec; color: #8d342b; }
+.spoilage-banner strong { display: block; font-size: 13px; margin-bottom: 4px; }
+.spoilage-banner p { margin: 0; font-size: 12px; line-height: 1.5; }
+
+.mandi-bar { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; margin-bottom: 18px; padding: 14px 16px; border: 1px solid #c9dec7; border-radius: 9px; background: #edf5e9; }
+.mandi-bar-copy strong { display: block; font-size: 13px; color: var(--green-deep); }
+.mandi-bar-copy span { font-size: 12px; color: #4d6253; }
+.mandi-bar-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.mandi-bar-actions .button { min-height: 38px; padding: 0 13px; font-size: 12px; }
+.mandi-checkbox-label { display: inline-flex; align-items: center; gap: 7px; cursor: pointer; }
+.mandi-checkbox-label input { width: 16px; height: 16px; accent-color: var(--green); cursor: pointer; }
+.store-card.is-checked { border-color: var(--green); box-shadow: 0 0 0 2px #21463422; }
+.lang-badge.is-warn { background: #fff0d6; color: #8d342b; }
+.store-nutrition .is-cal { background: #edf5e9; }
+
+.vendor-cheat-sheet { margin-top: 12px; padding: 10px 12px; border: 1px solid #e6decb; border-radius: 7px; background: #fbf8ef; font-size: 12px; }
+.vendor-cheat-sheet summary { cursor: pointer; font-weight: 700; color: var(--green-deep); }
+.vendor-cheat-body p { margin: 7px 0 0; line-height: 1.45; color: #44594a; }
+
+.print-modal.is-bulk { width: min(840px, 100%); max-height: 90vh; overflow-y: auto; }
+.bulk-print-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; }
+.print-tag-card.is-compact { padding: 14px; }
+.print-tag-title.is-sm { font-size: 20px; }
+.print-tag-qr.is-sm { width: 130px; height: 130px; }
 
 @media (max-width: 860px) {
   .hero { display: flex; flex-direction: column; align-items: center; min-height: auto; padding: 52px 24px 68px; gap: 36px; }
@@ -312,5 +424,8 @@ button, a { -webkit-tap-highlight-color: transparent; }
   .dashboard-qr { grid-template-columns: 90px 1fr; }
   .dashboard-qr img { width: 90px; height: 90px; }
   .nutrition-grid { grid-template-columns: 1fr; }
+  .kitchen-strip { grid-template-columns: 1fr; }
+  .chat-widget-root { right: 12px; bottom: 12px; }
+  .customer-shell { padding-bottom: 84px; }
   .language-select span.lang-label-text { display: none; }
 }

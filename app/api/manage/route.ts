@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { getShopSession } from "../../../lib/shop-session";
 import { askProvider } from "../../../lib/ai-provider";
-import { lookupIndianFood, lookupInternationalFood, type NutritionLookup } from "../../../lib/food-data";
+import { lookupIndianFood, lookupInternationalFood, lookupProducePhoto, type NutritionLookup } from "../../../lib/food-data";
+import type { FaqItem } from "../../../lib/produce-types";
 
 const aiProviders = [
   { provider: "groq", key: "GROQ_API_KEY", model: "openai/gpt-oss-20b" },
@@ -24,16 +25,37 @@ type ItemInput = {
   name: string;
   name_hi: string;
   name_mr: string;
+  photo_url: string;
   storage: string;
   storage_hi: string;
   storage_mr: string;
+  pick_en: string;
+  pick_hi: string;
+  pick_mr: string;
+  wash_en: string;
+  wash_hi: string;
+  wash_mr: string;
   usage_en: string;
   usage_hi: string;
   usage_mr: string;
+  portion_unit_en: string;
+  portion_unit_hi: string;
+  portion_unit_mr: string;
+  portion_grams: number;
+  safe_daily_en: string;
+  safe_daily_hi: string;
+  safe_daily_mr: string;
+  vendor_pitch_en: string;
+  vendor_pitch_hi: string;
+  vendor_pitch_mr: string;
+  zero_waste_en: string;
+  zero_waste_hi: string;
+  zero_waste_mr: string;
   shelf_life_days: number;
+  gi: number | null;
   source: string;
-  carbs: number;
-  sugar: number;
+  nutrition: Record<string, number>;
+  faq: FaqItem[];
 };
 
 type StockRecord = {
@@ -66,76 +88,208 @@ function parseArrivalDate(value: unknown): string | null {
   return text;
 }
 
-function parseItemInput(body: Record<string, unknown>): ItemInput | string {
-  const name = String(body.name || "").trim();
-  const name_hi = String(body.name_hi || "").trim().slice(0, 120);
-  const name_mr = String(body.name_mr || "").trim().slice(0, 120);
-  const source = String(body.source || "").trim();
-  const storage = String(body.storage || "").trim();
-  const storage_hi = String(body.storage_hi || "").trim().slice(0, 500);
-  const storage_mr = String(body.storage_mr || "").trim().slice(0, 500);
-  const usage_en = String(body.usage_en || "").trim().slice(0, 500);
-  const usage_hi = String(body.usage_hi || "").trim().slice(0, 500);
-  const usage_mr = String(body.usage_mr || "").trim().slice(0, 500);
-  const rawShelfLife = body.shelf_life_days === undefined || body.shelf_life_days === "" ? 3 : Number(body.shelf_life_days);
-  const nutrition = body.nutrition && typeof body.nutrition === "object"
-    ? body.nutrition as Record<string, unknown>
-    : {};
-  const carbs = nutrition.carbs_g;
-  const sugar = nutrition.sugar_g;
-  if (!name) return "Enter an English item name.";
-  if (name.length > 100) return "Item name must be 100 characters or fewer.";
-  if (!source) return "Enter an IFCT 2017 or USDA source.";
-  if (source.length > 500) return "Nutrition source must be 500 characters or fewer.";
-  if (typeof carbs !== "number" || typeof sugar !== "number"
-    || !Number.isFinite(carbs) || !Number.isFinite(sugar)
-    || carbs < 0 || sugar < 0 || carbs > 100 || sugar > 100) {
+function safeStr(value: unknown, maxLen = 500): string {
+  return String(value || "").trim().slice(0, maxLen);
+}
+
+function sanitizePhotoUrl(value: unknown): string {
+  const raw = String(value || "").trim().slice(0, 600);
+  if (!raw) return "";
+  try {
+    const u = new URL(raw);
+    if (u.protocol === "https:" || u.protocol === "http:") return u.toString();
+  } catch {}
+  return "";
+}
+
+function sanitizeFaq(value: unknown): FaqItem[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter((entry) => entry && typeof entry === "object")
+    .slice(0, 6)
+    .map((entry) => {
+      const rec = entry as Record<string, unknown>;
+      return {
+        q_en: safeStr(rec.q_en, 160),
+        q_hi: safeStr(rec.q_hi, 180),
+        q_mr: safeStr(rec.q_mr, 180),
+        a_en: safeStr(rec.a_en, 360),
+        a_hi: safeStr(rec.a_hi, 420),
+        a_mr: safeStr(rec.a_mr, 420)
+      };
+    })
+    .filter((item) => item.q_en && item.a_en);
+}
+
+function parseNutritionObject(raw: unknown): Record<string, number> | string {
+  const input = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+  const carbs = input.carbs_g;
+  const sugar = input.sugar_g;
+  if (
+    typeof carbs !== "number" || typeof sugar !== "number" ||
+    !Number.isFinite(carbs) || !Number.isFinite(sugar) ||
+    carbs < 0 || sugar < 0 || carbs > 100 || sugar > 100
+  ) {
     return "Enter carbohydrate and sugar values from 0 to 100 g per 100 g.";
   }
   if (sugar > carbs) {
     return "Sugar cannot exceed total carbohydrates per 100 g.";
   }
+  const clean: Record<string, number> = { carbs_g: carbs, sugar_g: sugar };
+  const optionalBounds: Array<[string, number]> = [
+    ["calories", 950],
+    ["fibre_g", 100],
+    ["protein_g", 100],
+    ["fat_g", 100],
+    ["vit_c_mg", 5000],
+    ["calcium_mg", 5000],
+    ["iron_mg", 500]
+  ];
+  for (const [field, maxVal] of optionalBounds) {
+    const v = input[field];
+    if (typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= maxVal) {
+      clean[field] = v;
+    }
+  }
+  return clean;
+}
+
+function parseItemInput(body: Record<string, unknown>): ItemInput | string {
+  const name = safeStr(body.name, 100);
+  const source = safeStr(body.source, 500);
+  const storage = safeStr(body.storage, 500);
+  const rawShelfLife = body.shelf_life_days === undefined || body.shelf_life_days === "" ? 3 : Number(body.shelf_life_days);
+  const rawPortionGrams = body.portion_grams === undefined || body.portion_grams === "" ? 100 : Number(body.portion_grams);
+  const rawGi = body.gi === undefined || body.gi === null || body.gi === "" ? null : Number(body.gi);
+
+  if (!name) return "Enter an English item name.";
+  if (!source) return "Enter an IFCT 2017 or USDA source.";
+  const nutrition = parseNutritionObject(body.nutrition);
+  if (typeof nutrition === "string") return nutrition;
   if (!Number.isFinite(rawShelfLife) || rawShelfLife < 1 || rawShelfLife > 365) {
     return "Enter shelf life between 1 and 365 days.";
   }
+  if (!Number.isFinite(rawPortionGrams) || rawPortionGrams < 5 || rawPortionGrams > 2000) {
+    return "Enter portion weight between 5 and 2000 grams.";
+  }
+  if (rawGi !== null && (!Number.isFinite(rawGi) || rawGi < 1 || rawGi > 115)) {
+    return "Glycemic index must be between 1 and 115.";
+  }
   if (!storage) return "Enter or generate a storage tip before saving this item.";
-  if (storage.length > 500) return "Storage tip must be 500 characters or fewer.";
+
   return {
     name,
-    name_hi,
-    name_mr,
+    name_hi: safeStr(body.name_hi, 120),
+    name_mr: safeStr(body.name_mr, 120),
+    photo_url: sanitizePhotoUrl(body.photo_url),
     storage,
-    storage_hi,
-    storage_mr,
-    usage_en,
-    usage_hi,
-    usage_mr,
+    storage_hi: safeStr(body.storage_hi, 500),
+    storage_mr: safeStr(body.storage_mr, 500),
+    pick_en: safeStr(body.pick_en, 400),
+    pick_hi: safeStr(body.pick_hi, 450),
+    pick_mr: safeStr(body.pick_mr, 450),
+    wash_en: safeStr(body.wash_en, 400),
+    wash_hi: safeStr(body.wash_hi, 450),
+    wash_mr: safeStr(body.wash_mr, 450),
+    usage_en: safeStr(body.usage_en, 500),
+    usage_hi: safeStr(body.usage_hi, 500),
+    usage_mr: safeStr(body.usage_mr, 500),
+    portion_unit_en: safeStr(body.portion_unit_en, 80) || "1 medium serving",
+    portion_unit_hi: safeStr(body.portion_unit_hi, 100),
+    portion_unit_mr: safeStr(body.portion_unit_mr, 100),
+    portion_grams: Math.round(rawPortionGrams),
+    safe_daily_en: safeStr(body.safe_daily_en, 400),
+    safe_daily_hi: safeStr(body.safe_daily_hi, 450),
+    safe_daily_mr: safeStr(body.safe_daily_mr, 450),
+    vendor_pitch_en: safeStr(body.vendor_pitch_en, 400),
+    vendor_pitch_hi: safeStr(body.vendor_pitch_hi, 450),
+    vendor_pitch_mr: safeStr(body.vendor_pitch_mr, 450),
+    zero_waste_en: safeStr(body.zero_waste_en, 350),
+    zero_waste_hi: safeStr(body.zero_waste_hi, 400),
+    zero_waste_mr: safeStr(body.zero_waste_mr, 400),
     shelf_life_days: Math.round(rawShelfLife),
+    gi: rawGi !== null ? Math.round(rawGi) : null,
     source,
-    carbs,
-    sugar
+    nutrition,
+    faq: sanitizeFaq(body.faq)
   };
 }
 
 function itemFields(item: ItemInput) {
   return {
     names: { en: item.name, hi: item.name_hi, mr: item.name_mr },
-    photo_url: "",
+    photo_url: item.photo_url,
     card: {
       storage_en: item.storage,
       storage_hi: item.storage_hi,
       storage_mr: item.storage_mr,
+      pick_en: item.pick_en,
+      pick_hi: item.pick_hi,
+      pick_mr: item.pick_mr,
+      wash_en: item.wash_en,
+      wash_hi: item.wash_hi,
+      wash_mr: item.wash_mr,
       usage_en: item.usage_en,
       usage_hi: item.usage_hi,
       usage_mr: item.usage_mr,
+      portion_unit_en: item.portion_unit_en,
+      portion_unit_hi: item.portion_unit_hi,
+      portion_unit_mr: item.portion_unit_mr,
+      portion_grams: item.portion_grams,
+      safe_daily_en: item.safe_daily_en,
+      safe_daily_hi: item.safe_daily_hi,
+      safe_daily_mr: item.safe_daily_mr,
+      vendor_pitch_en: item.vendor_pitch_en,
+      vendor_pitch_hi: item.vendor_pitch_hi,
+      vendor_pitch_mr: item.vendor_pitch_mr,
+      zero_waste_en: item.zero_waste_en,
+      zero_waste_hi: item.zero_waste_hi,
+      zero_waste_mr: item.zero_waste_mr,
       shelf_life_days: item.shelf_life_days
     },
     shelf_life_days: item.shelf_life_days,
-    nutrition: { carbs_g: item.carbs, sugar_g: item.sugar },
-    gi: null,
+    nutrition: item.nutrition,
+    gi: item.gi,
     nutrition_source: item.source,
-    faq: []
+    faq: item.faq
   };
+}
+
+function buildDefaultFaqs(produceName: string, storageTip: string, washTip: string, portionUnit: string, portionGrams: number, safeDaily: string): FaqItem[] {
+  return [
+    {
+      q_en: `How do I store ${produceName} at home?`,
+      q_hi: `${produceName} को घर पर कैसे रखें?`,
+      q_mr: `${produceName} घरी कसे साठवावे?`,
+      a_en: storageTip,
+      a_hi: storageTip,
+      a_mr: storageTip
+    },
+    {
+      q_en: "Should I wash, peel, or boil it first?",
+      q_hi: "क्या इसे धोना, छीलना या उबालना ज़रूरी है?",
+      q_mr: "हे धुवावे, सोलावे की आधी उकळावे?",
+      a_en: washTip || "Wash thoroughly under clean running water before cutting or cooking.",
+      a_hi: "काटने या पकाने से पहले साफ बहते पानी से अच्छी तरह धो लें।",
+      a_mr: "कापण्यापूर्वी किंवा शिजवण्यापूर्वी स्वच्छ वाहत्या पाण्याने नीट धुवा."
+    },
+    {
+      q_en: "What is a typical everyday serving?",
+      q_hi: "एक सामान्य सर्विंग कितनी होती है?",
+      q_mr: "दररोजचे सामान्य प्रमाण किती असावे?",
+      a_en: safeDaily || `A common household serving is ${portionUnit} (~${portionGrams} g). Ask your doctor or dietitian for personal limits.`,
+      a_hi: `एक सामान्य घरेलू सर्विंग लगभग ${portionGrams} ग्राम होती है। अपनी सेहत के अनुसार डॉक्टर से सलाह लें।`,
+      a_mr: `सामान्य घरगुती प्रमाण सुमारे ${portionGrams} ग्रॅम असते. वैयक्तिक मर्यादेसाठी डॉक्टरांचा सल्ला घ्या.`
+    },
+    {
+      q_en: "Can someone with diabetes eat this?",
+      q_hi: "क्या मधुमेह (शुगर) वाले लोग इसे खा सकते हैं?",
+      q_mr: "मधुमेह असलेले लोक हे खाऊ शकतात का?",
+      a_en: "Check the carbohydrate and sugar values per 100 g above and discuss portion size with your doctor or dietitian.",
+      a_hi: "ऊपर दिए गए प्रति 100 ग्राम कार्ब और शुगर मान देखें और सही मात्रा के लिए अपने डॉक्टर या डायटिशियन से पूछें।",
+      a_mr: "वरील प्रति १०० ग्रॅम कर्बोदके व साखरेचे प्रमाण पहा आणि योग्य प्रमाणासाठी तुमच्या डॉक्टरांना विचारा."
+    }
+  ];
 }
 
 export async function GET(request: NextRequest) {
@@ -155,7 +309,7 @@ export async function GET(request: NextRequest) {
     const itemIds = [...stockByItem.keys()];
     if (!itemIds.length) return NextResponse.json({ items: [] });
     const items = await db.from("items")
-      .select("id,names,photo_url,card,shelf_life_days,nutrition,gi,nutrition_source,created_at")
+      .select("id,names,photo_url,card,shelf_life_days,nutrition,gi,nutrition_source,faq,created_at")
       .in("id", itemIds)
       .order("created_at", { ascending: false });
     if (items.error) throw items.error;
@@ -219,71 +373,161 @@ export async function POST(request: NextRequest) {
           { status: 422 }
         );
       }
+
+      let photoUrl = nutrition.photo_url || "";
+      if (!photoUrl) {
+        photoUrl = await lookupProducePhoto(name);
+      }
+
       let storageTip = "";
       let storageHi = "";
       let storageMr = "";
       let nameHi = "";
       let nameMr = "";
+      let pickEn = "";
+      let pickHi = "";
+      let pickMr = "";
+      let washEn = "";
+      let washHi = "";
+      let washMr = "";
       let usageEn = "";
       let usageHi = "";
       let usageMr = "";
+      let portionUnitEn = "1 medium serving";
+      let portionUnitHi = "1 मध्यम हिस्सा";
+      let portionUnitMr = "१ मध्यम वाटा";
+      let portionGrams = 100;
+      let safeDailyEn = "";
+      let safeDailyHi = "";
+      let safeDailyMr = "";
+      let vendorPitchEn = "";
+      let vendorPitchHi = "";
+      let vendorPitchMr = "";
+      let zeroWasteEn = "";
+      let zeroWasteHi = "";
+      let zeroWasteMr = "";
       let shelfLifeDays = 4;
+      let gi: number | null = null;
+      let faq: FaqItem[] = [];
       let aiWarning = nutrition.warning;
-      const ai = aiProviders.find((candidate) => process.env[candidate.key]);
 
+      const ai = aiProviders.find((candidate) => process.env[candidate.key]);
       if (ai) {
         try {
           const result = await askProvider(
             ai.provider,
             ai.model,
             [
-              "For the named produce, return ONLY a compact JSON object with short strings:",
-              '"name_hi": standard Hindi name in Devanagari (e.g. केला, आलू),',
-              '"name_mr": standard Marathi name in Devanagari (e.g. केळी, बटाटा),',
-              '"storage_tip": brief English home-storage tip (<=140 chars),',
-              '"storage_hi": Hindi translation (<=160 chars),',
-              '"storage_mr": Marathi translation (<=160 chars),',
-              '"usage_en": brief culinary use in English (<=100 chars),',
-              '"usage_hi": Hindi translation (<=120 chars),',
-              '"usage_mr": Marathi translation (<=120 chars),',
-              '"shelf_life_days": integer home shelf life in days (1 to 30).'
+              "For the named produce, return ONLY a compact valid JSON object (no markdown) with practical Indian-kitchen & retail details.",
+              "Never say a food is 'safe for diabetics' or a 'cure'. For general serving size use general healthy-adult culinary guidance + 'consult doctor if diabetic'.",
+              "Keys required:",
+              '"name_hi": Hindi name (Devanagari), "name_mr": Marathi name (Devanagari),',
+              '"storage_tip": English storage tip (<=130 chars), "storage_hi": Hindi, "storage_mr": Marathi,',
+              '"pick_en": how shopper picks a fresh one at stall (<=120 chars), "pick_hi": Hindi, "pick_mr": Marathi,',
+              '"wash_en": safe wash/prep e.g. wash/soak/peel/boil or cook first (<=130 chars), "wash_hi": Hindi, "wash_mr": Marathi,',
+              '"usage_en": how to consume e.g. raw salad vs boil/cook first in Indian dishes (<=130 chars), "usage_hi": Hindi, "usage_mr": Marathi,',
+              '"portion_unit_en": e.g. "1 medium tomato" or "1 cup florets", "portion_unit_hi": Hindi, "portion_unit_mr": Marathi,',
+              '"portion_grams": integer grams of that household portion (20 to 300),',
+              '"safe_daily_en": general daily culinary serving note without medical claims (<=130 chars), "safe_daily_hi": Hindi, "safe_daily_mr": Marathi,',
+              '"vendor_pitch_en": 1-line tip for shopkeeper to explain taste/value to buyers (<=130 chars), "vendor_pitch_hi": Hindi, "vendor_pitch_mr": Marathi,',
+              '"zero_waste_en": 1-line kitchen idea when produce softens e.g. soup/chutney (<=110 chars), "zero_waste_hi": Hindi, "zero_waste_mr": Marathi,',
+              '"shelf_life_days": integer days (1 to 30),',
+              '"gi": typical published Glycemic Index integer (10 to 95) or null if negligible carbs,',
+              '"faq": array of 4 short Q&A objects [{"q_en","q_hi","q_mr","a_en","a_hi","a_mr"}] covering picking fresh, wash/boil prep, everyday serving, and general nutrition/diabetes note.'
             ].join(" "),
             JSON.stringify({ produce: nutrition.name })
           );
           const json = result.match(/\{[\s\S]*\}/)?.[0] || result;
           const parsed = JSON.parse(json) as Record<string, unknown>;
-          if (typeof parsed.storage_tip === "string") storageTip = parsed.storage_tip.trim().slice(0, 180);
-          if (typeof parsed.storage_hi === "string") storageHi = parsed.storage_hi.trim().slice(0, 220);
-          if (typeof parsed.storage_mr === "string") storageMr = parsed.storage_mr.trim().slice(0, 220);
-          if (typeof parsed.name_hi === "string") nameHi = parsed.name_hi.trim().slice(0, 100);
-          if (typeof parsed.name_mr === "string") nameMr = parsed.name_mr.trim().slice(0, 100);
-          if (typeof parsed.usage_en === "string") usageEn = parsed.usage_en.trim().slice(0, 140);
-          if (typeof parsed.usage_hi === "string") usageHi = parsed.usage_hi.trim().slice(0, 180);
-          if (typeof parsed.usage_mr === "string") usageMr = parsed.usage_mr.trim().slice(0, 180);
+          storageTip = safeStr(parsed.storage_tip, 180);
+          storageHi = safeStr(parsed.storage_hi, 220);
+          storageMr = safeStr(parsed.storage_mr, 220);
+          nameHi = safeStr(parsed.name_hi, 100);
+          nameMr = safeStr(parsed.name_mr, 100);
+          pickEn = safeStr(parsed.pick_en, 200);
+          pickHi = safeStr(parsed.pick_hi, 240);
+          pickMr = safeStr(parsed.pick_mr, 240);
+          washEn = safeStr(parsed.wash_en, 200);
+          washHi = safeStr(parsed.wash_hi, 240);
+          washMr = safeStr(parsed.wash_mr, 240);
+          usageEn = safeStr(parsed.usage_en, 200);
+          usageHi = safeStr(parsed.usage_hi, 240);
+          usageMr = safeStr(parsed.usage_mr, 240);
+          if (typeof parsed.portion_unit_en === "string" && parsed.portion_unit_en.trim()) {
+            portionUnitEn = safeStr(parsed.portion_unit_en, 60);
+          }
+          portionUnitHi = safeStr(parsed.portion_unit_hi, 80) || portionUnitHi;
+          portionUnitMr = safeStr(parsed.portion_unit_mr, 80) || portionUnitMr;
+          if (typeof parsed.portion_grams === "number" && Number.isFinite(parsed.portion_grams)) {
+            portionGrams = Math.min(400, Math.max(15, Math.round(parsed.portion_grams)));
+          }
+          safeDailyEn = safeStr(parsed.safe_daily_en, 220);
+          safeDailyHi = safeStr(parsed.safe_daily_hi, 260);
+          safeDailyMr = safeStr(parsed.safe_daily_mr, 260);
+          vendorPitchEn = safeStr(parsed.vendor_pitch_en, 200);
+          vendorPitchHi = safeStr(parsed.vendor_pitch_hi, 240);
+          vendorPitchMr = safeStr(parsed.vendor_pitch_mr, 240);
+          zeroWasteEn = safeStr(parsed.zero_waste_en, 180);
+          zeroWasteHi = safeStr(parsed.zero_waste_hi, 220);
+          zeroWasteMr = safeStr(parsed.zero_waste_mr, 220);
           if (typeof parsed.shelf_life_days === "number" && Number.isFinite(parsed.shelf_life_days)) {
             shelfLifeDays = Math.min(30, Math.max(1, Math.round(parsed.shelf_life_days)));
           }
+          if (typeof parsed.gi === "number" && Number.isFinite(parsed.gi) && parsed.gi >= 1 && parsed.gi <= 115) {
+            gi = Math.round(parsed.gi);
+          }
+          faq = sanitizeFaq(parsed.faq);
         } catch {
-          aiWarning = [aiWarning, "Verified nutrition loaded; AI tip was unavailable so a default tip was added for review."].filter(Boolean).join(" ");
+          aiWarning = [aiWarning, "Verified nutrition loaded; AI tip was unavailable so defaults were added for review."].filter(Boolean).join(" ");
         }
       } else {
-        aiWarning = [aiWarning, "Verified nutrition loaded; configure an AI key for auto-generated storage tips and translations."].filter(Boolean).join(" ");
+        aiWarning = [aiWarning, "Verified nutrition loaded; configure an AI key for auto-generated tips and translations."].filter(Boolean).join(" ");
       }
-      if (!storageTip) {
-        storageTip = "Store in a cool, dry, well-ventilated spot or refrigerate once cut.";
+
+      if (!storageTip) storageTip = "Store in a cool, dry, well-ventilated spot or refrigerate once cut.";
+      if (!pickEn) pickEn = "Choose firm, blemish-free produce with natural colour and fresh aroma.";
+      if (!washEn) washEn = "Wash thoroughly in clean running water (or soak 10 min in mild salt water) before use.";
+      if (!safeDailyEn) safeDailyEn = `Typical household serving: ${portionUnitEn} (~${portionGrams} g). Ask your doctor about personal limits.`;
+      if (!vendorPitchEn) vendorPitchEn = `Fresh ${nutrition.name} — great for everyday Indian cooking and quick meals.`;
+      if (!zeroWasteEn) zeroWasteEn = "Use softened pieces same day in soups, curries, chutneys, or gravies.";
+      if (!faq.length) {
+        faq = buildDefaultFaqs(nutrition.name, storageTip, washEn, portionUnitEn, portionGrams, safeDailyEn);
       }
+
       return NextResponse.json({
         ...nutrition,
+        photo_url: photoUrl,
         warning: aiWarning,
         storageTip,
         name_hi: nameHi,
         name_mr: nameMr,
         storage_hi: storageHi,
         storage_mr: storageMr,
+        pick_en: pickEn,
+        pick_hi: pickHi,
+        pick_mr: pickMr,
+        wash_en: washEn,
+        wash_hi: washHi,
+        wash_mr: washMr,
         usage_en: usageEn,
         usage_hi: usageHi,
         usage_mr: usageMr,
-        shelf_life_days: shelfLifeDays
+        portion_unit_en: portionUnitEn,
+        portion_unit_hi: portionUnitHi,
+        portion_unit_mr: portionUnitMr,
+        portion_grams: portionGrams,
+        safe_daily_en: safeDailyEn,
+        safe_daily_hi: safeDailyHi,
+        safe_daily_mr: safeDailyMr,
+        vendor_pitch_en: vendorPitchEn,
+        vendor_pitch_hi: vendorPitchHi,
+        vendor_pitch_mr: vendorPitchMr,
+        zero_waste_en: zeroWasteEn,
+        zero_waste_hi: zeroWasteHi,
+        zero_waste_mr: zeroWasteMr,
+        shelf_life_days: shelfLifeDays,
+        gi,
+        faq
       });
     }
 
@@ -328,11 +572,12 @@ export async function POST(request: NextRequest) {
       if (!access.owned) return NextResponse.json({ error: "This item is not in your store." }, { status: 404 });
       if (access.shared) return NextResponse.json({ error: "This item is shared with another shop and cannot be edited here." }, { status: 409 });
       const existing = await db.from("items")
-        .select("id,names,card")
+        .select("id,names,card,nutrition,photo_url,gi,faq")
         .eq("id", itemId)
         .maybeSingle();
       if (existing.error) throw existing.error;
       if (!existing.data) return NextResponse.json({ error: "This item is not in your store." }, { status: 404 });
+      const nextFields = itemFields(item);
       const updated = await db.from("items").update({
         names: {
           ...existing.data.names,
@@ -340,19 +585,16 @@ export async function POST(request: NextRequest) {
           ...(item.name_hi ? { hi: item.name_hi } : {}),
           ...(item.name_mr ? { mr: item.name_mr } : {})
         },
+        photo_url: item.photo_url || existing.data.photo_url || "",
         card: {
           ...existing.data.card,
-          storage_en: item.storage,
-          ...(item.storage_hi ? { storage_hi: item.storage_hi } : {}),
-          ...(item.storage_mr ? { storage_mr: item.storage_mr } : {}),
-          ...(item.usage_en ? { usage_en: item.usage_en } : {}),
-          ...(item.usage_hi ? { usage_hi: item.usage_hi } : {}),
-          ...(item.usage_mr ? { usage_mr: item.usage_mr } : {}),
-          shelf_life_days: item.shelf_life_days
+          ...nextFields.card
         },
         shelf_life_days: item.shelf_life_days,
-        nutrition: { carbs_g: item.carbs, sugar_g: item.sugar },
-        nutrition_source: item.source
+        nutrition: { ...(existing.data.nutrition || {}), ...item.nutrition },
+        gi: item.gi !== null ? item.gi : existing.data.gi,
+        nutrition_source: item.source,
+        ...(item.faq.length ? { faq: item.faq } : {})
       }).eq("id", itemId).select("id").maybeSingle();
       if (updated.error) throw updated.error;
       if (!updated.data) return NextResponse.json({ error: "This item is no longer in your store." }, { status: 404 });
@@ -397,6 +639,31 @@ export async function POST(request: NextRequest) {
         .eq("item_id", itemId);
       if (updated.error) throw updated.error;
       return NextResponse.json({ ok: true, inStock: body.inStock });
+    }
+
+    if (body.action === "bulk_refresh_stock") {
+      const shopId = session.shopId;
+      const itemIds = Array.isArray(body.itemIds)
+        ? body.itemIds.map((id) => String(id || "").trim()).filter(Boolean).slice(0, 100)
+        : [];
+      if (!itemIds.length) {
+        return NextResponse.json({ error: "Select at least one item from your checklist." }, { status: 400 });
+      }
+      const arrivalDate = parseArrivalDate(body.arrival);
+      if (!arrivalDate) {
+        return NextResponse.json({ error: "Enter a valid arrival date (YYYY-MM-DD)." }, { status: 400 });
+      }
+      const updated = await db.from("stock")
+        .update({
+          arrival_date: arrivalDate,
+          in_stock: true,
+          updated_at: new Date().toISOString()
+        })
+        .eq("shop_id", shopId)
+        .in("item_id", itemIds)
+        .select("item_id");
+      if (updated.error) throw updated.error;
+      return NextResponse.json({ ok: true, updatedCount: updated.data?.length || 0, arrivalDate });
     }
 
     if (body.action === "save_stock") {

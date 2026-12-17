@@ -4,6 +4,7 @@ import Link from "next/link";
 import QRCode from "qrcode";
 import { useEffect, useState } from "react";
 import { Navbar } from "../../components/Navbar";
+import type { FaqItem } from "../../lib/produce-types";
 
 type Shop = { id: string; name: string };
 type Item = {
@@ -33,20 +34,53 @@ export default function DashboardPage() {
   const [items, setItems] = useState<Item[]>([]);
   const [loadingItems, setLoadingItems] = useState(false);
 
-  // Add item state
+  // Core item fields
   const [name, setName] = useState("");
   const [nameHi, setNameHi] = useState("");
   const [nameMr, setNameMr] = useState("");
+  const [photoUrl, setPhotoUrl] = useState("");
   const [storage, setStorage] = useState("");
   const [storageHi, setStorageHi] = useState("");
   const [storageMr, setStorageMr] = useState("");
+
+  // Kitchen & Vendor Strip
+  const [pickEn, setPickEn] = useState("");
+  const [pickHi, setPickHi] = useState("");
+  const [pickMr, setPickMr] = useState("");
+  const [washEn, setWashEn] = useState("");
+  const [washHi, setWashHi] = useState("");
+  const [washMr, setWashMr] = useState("");
   const [usageEn, setUsageEn] = useState("");
   const [usageHi, setUsageHi] = useState("");
   const [usageMr, setUsageMr] = useState("");
+  const [portionUnitEn, setPortionUnitEn] = useState("1 medium serving");
+  const [portionUnitHi, setPortionUnitHi] = useState("1 मध्यम हिस्सा");
+  const [portionUnitMr, setPortionUnitMr] = useState("१ मध्यम वाटा");
+  const [portionGrams, setPortionGrams] = useState("120");
+  const [safeDailyEn, setSafeDailyEn] = useState("");
+  const [safeDailyHi, setSafeDailyHi] = useState("");
+  const [safeDailyMr, setSafeDailyMr] = useState("");
+  const [vendorPitchEn, setVendorPitchEn] = useState("");
+  const [vendorPitchHi, setVendorPitchHi] = useState("");
+  const [vendorPitchMr, setVendorPitchMr] = useState("");
+  const [zeroWasteEn, setZeroWasteEn] = useState("");
+  const [zeroWasteHi, setZeroWasteHi] = useState("");
+  const [zeroWasteMr, setZeroWasteMr] = useState("");
+  const [faqList, setFaqList] = useState<FaqItem[]>([]);
+
+  // Nutrition & stock
   const [shelfLife, setShelfLife] = useState("4");
+  const [gi, setGi] = useState("");
   const [source, setSource] = useState("");
+  const [calories, setCalories] = useState("");
   const [carbs, setCarbs] = useState("");
   const [sugar, setSugar] = useState("");
+  const [fibre, setFibre] = useState("");
+  const [protein, setProtein] = useState("");
+  const [fat, setFat] = useState("");
+  const [vitC, setVitC] = useState("");
+  const [calcium, setCalcium] = useState("");
+  const [iron, setIron] = useState("");
   const [addRegion, setAddRegion] = useState("");
   const [addArrival, setAddArrival] = useState(new Date().toISOString().slice(0, 10));
   const [regionDataset, setRegionDataset] = useState("India");
@@ -106,6 +140,52 @@ export default function DashboardPage() {
     setQrImage(await QRCode.toDataURL(url, { width: 240, margin: 2, color: { dark: "#214634", light: "#fffdf8" } }));
   }
 
+  function resetAddForm() {
+    setName("");
+    setNameHi("");
+    setNameMr("");
+    setPhotoUrl("");
+    setStorage("");
+    setStorageHi("");
+    setStorageMr("");
+    setPickEn("");
+    setPickHi("");
+    setPickMr("");
+    setWashEn("");
+    setWashHi("");
+    setWashMr("");
+    setUsageEn("");
+    setUsageHi("");
+    setUsageMr("");
+    setPortionUnitEn("1 medium serving");
+    setPortionUnitHi("1 मध्यम हिस्सा");
+    setPortionUnitMr("१ मध्यम वाटा");
+    setPortionGrams("120");
+    setSafeDailyEn("");
+    setSafeDailyHi("");
+    setSafeDailyMr("");
+    setVendorPitchEn("");
+    setVendorPitchHi("");
+    setVendorPitchMr("");
+    setZeroWasteEn("");
+    setZeroWasteHi("");
+    setZeroWasteMr("");
+    setFaqList([]);
+    setShelfLife("4");
+    setGi("");
+    setSource("");
+    setCalories("");
+    setCarbs("");
+    setSugar("");
+    setFibre("");
+    setProtein("");
+    setFat("");
+    setVitC("");
+    setCalcium("");
+    setIron("");
+    setAddRegion("");
+  }
+
   async function addItem(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
@@ -113,6 +193,26 @@ export default function DashboardPage() {
     setIsAdding(true);
     const savedName = name.trim();
     const savedSub = [nameHi.trim(), nameMr.trim()].filter(Boolean).join(" · ");
+
+    const nutrition: Record<string, number> = {
+      carbs_g: Number(carbs),
+      sugar_g: Number(sugar)
+    };
+    const optionalNums: Array<[string, string]> = [
+      ["calories", calories],
+      ["fibre_g", fibre],
+      ["protein_g", protein],
+      ["fat_g", fat],
+      ["vit_c_mg", vitC],
+      ["calcium_mg", calcium],
+      ["iron_mg", iron]
+    ];
+    for (const [key, raw] of optionalNums) {
+      if (raw.trim() !== "" && Number.isFinite(Number(raw))) {
+        nutrition[key] = Number(raw);
+      }
+    }
+
     try {
       const response = await fetch("/api/manage", {
         method: "POST",
@@ -122,36 +222,45 @@ export default function DashboardPage() {
           name,
           name_hi: nameHi,
           name_mr: nameMr,
+          photo_url: photoUrl,
           storage,
           storage_hi: storageHi,
           storage_mr: storageMr,
+          pick_en: pickEn,
+          pick_hi: pickHi,
+          pick_mr: pickMr,
+          wash_en: washEn,
+          wash_hi: washHi,
+          wash_mr: washMr,
           usage_en: usageEn,
           usage_hi: usageHi,
           usage_mr: usageMr,
+          portion_unit_en: portionUnitEn,
+          portion_unit_hi: portionUnitHi,
+          portion_unit_mr: portionUnitMr,
+          portion_grams: Number(portionGrams) || 100,
+          safe_daily_en: safeDailyEn,
+          safe_daily_hi: safeDailyHi,
+          safe_daily_mr: safeDailyMr,
+          vendor_pitch_en: vendorPitchEn,
+          vendor_pitch_hi: vendorPitchHi,
+          vendor_pitch_mr: vendorPitchMr,
+          zero_waste_en: zeroWasteEn,
+          zero_waste_hi: zeroWasteHi,
+          zero_waste_mr: zeroWasteMr,
+          faq: faqList,
           shelf_life_days: Number(shelfLife) || 3,
+          gi: gi.trim() !== "" ? Number(gi) : null,
           source,
           arrival: addArrival,
           region: addRegion,
-          nutrition: { carbs_g: Number(carbs), sugar_g: Number(sugar) }
+          nutrition
         })
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Unable to add this item.");
-      setNotice("Item and multilingual QR code are live in your store.");
-      setName("");
-      setNameHi("");
-      setNameMr("");
-      setStorage("");
-      setStorageHi("");
-      setStorageMr("");
-      setUsageEn("");
-      setUsageHi("");
-      setUsageMr("");
-      setShelfLife("4");
-      setSource("");
-      setCarbs("");
-      setSugar("");
-      setAddRegion("");
+      setNotice("Item, full nutrition, kitchen prep, and multilingual QR code are live in your store.");
+      resetAddForm();
       if (data.itemId) setSelectedItem(String(data.itemId));
       if (data.qrToken) await showGeneratedQr(String(data.qrToken), savedName, savedSub);
       await loadItems();
@@ -179,21 +288,50 @@ export default function DashboardPage() {
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Unable to auto-fill this item.");
       setName(data.name || name);
-      if (data.name_hi) setNameHi(data.name_hi);
-      if (data.name_mr) setNameMr(data.name_mr);
-      if (data.storageTip) setStorage(data.storageTip);
-      if (data.storage_hi) setStorageHi(data.storage_hi);
-      if (data.storage_mr) setStorageMr(data.storage_mr);
-      if (data.usage_en) setUsageEn(data.usage_en);
-      if (data.usage_hi) setUsageHi(data.usage_hi);
-      if (data.usage_mr) setUsageMr(data.usage_mr);
+      setNameHi(data.name_hi || "");
+      setNameMr(data.name_mr || "");
+      setPhotoUrl(data.photo_url || "");
+      setStorage(data.storageTip || "");
+      setStorageHi(data.storage_hi || "");
+      setStorageMr(data.storage_mr || "");
+      setPickEn(data.pick_en || "");
+      setPickHi(data.pick_hi || "");
+      setPickMr(data.pick_mr || "");
+      setWashEn(data.wash_en || "");
+      setWashHi(data.wash_hi || "");
+      setWashMr(data.wash_mr || "");
+      setUsageEn(data.usage_en || "");
+      setUsageHi(data.usage_hi || "");
+      setUsageMr(data.usage_mr || "");
+      setPortionUnitEn(data.portion_unit_en || "1 medium serving");
+      setPortionUnitHi(data.portion_unit_hi || "1 मध्यम हिस्सा");
+      setPortionUnitMr(data.portion_unit_mr || "१ मध्यम वाटा");
+      setPortionGrams(String(data.portion_grams || 120));
+      setSafeDailyEn(data.safe_daily_en || "");
+      setSafeDailyHi(data.safe_daily_hi || "");
+      setSafeDailyMr(data.safe_daily_mr || "");
+      setVendorPitchEn(data.vendor_pitch_en || "");
+      setVendorPitchHi(data.vendor_pitch_hi || "");
+      setVendorPitchMr(data.vendor_pitch_mr || "");
+      setZeroWasteEn(data.zero_waste_en || "");
+      setZeroWasteHi(data.zero_waste_hi || "");
+      setZeroWasteMr(data.zero_waste_mr || "");
+      setFaqList(Array.isArray(data.faq) ? data.faq : []);
       if (data.shelf_life_days) setShelfLife(String(data.shelf_life_days));
+      setGi(typeof data.gi === "number" ? String(data.gi) : "");
+      setCalories(typeof data.calories === "number" ? String(data.calories) : "");
       setCarbs(String(data.carbs_g));
       setSugar(String(data.sugar_g));
+      setFibre(typeof data.fibre_g === "number" ? String(data.fibre_g) : "");
+      setProtein(typeof data.protein_g === "number" ? String(data.protein_g) : "");
+      setFat(typeof data.fat_g === "number" ? String(data.fat_g) : "");
+      setVitC(typeof data.vit_c_mg === "number" ? String(data.vit_c_mg) : "");
+      setCalcium(typeof data.calcium_mg === "number" ? String(data.calcium_mg) : "");
+      setIron(typeof data.iron_mg === "number" ? String(data.iron_mg) : "");
       setSource(data.source);
       setNotice([
         data.warning,
-        "Nutrition filled from verified source + Hindi/Marathi tips generated. Review before saving."
+        "Full verified nutrition, produce photo, EN/HI/MR kitchen tips, vendor pitch, and 4 FAQs filled! Review and save."
       ].filter(Boolean).join(" "));
     } catch (fillError) {
       setError(fillError instanceof Error ? fillError.message : "Unable to auto-fill this item.");
@@ -278,10 +416,10 @@ export default function DashboardPage() {
           <div>
             <span className="eyebrow">YOUR SHOP</span>
             <h1>Good to see you, {shop.name}.</h1>
-            <p className="muted">Add produce items with Hindi/Marathi support, update stock, and print shelf QR tags.</p>
+            <p className="muted">Auto-fill full IFCT/USDA nutrition, kitchen tips, and print shelf QR tags.</p>
           </div>
           <div className="dashboard-heading-actions">
-            <Link className="button button-green" href="/dashboard/store">View My Store ({items.length}) →</Link>
+            <Link className="button button-green" href="/dashboard/store">Open My Store &amp; Morning Checklist ({items.length}) →</Link>
           </div>
         </div>
         {error ? <div className="form-error" role="alert">{error}</div> : null}
@@ -290,7 +428,7 @@ export default function DashboardPage() {
           <section className="panel" id="new-item">
             <span className="eyebrow">NEW PRODUCE</span>
             <h2>Add an item</h2>
-            <p>Auto-fill pulls verified nutrition data plus English, Hindi, and Marathi tips.</p>
+            <p>Pulls verified nutrition (carbs, sugar, calories, fibre, protein, Vitamin C, calcium, iron) + Hindi/Marathi tips + 4 FAQs.</p>
             <form onSubmit={addItem}>
               <label className="form-field">Nutrition dataset
                 <select value={regionDataset} onChange={(event) => setRegionDataset(event.target.value)}>
@@ -299,11 +437,19 @@ export default function DashboardPage() {
                 </select>
               </label>
               <label className="form-field">Produce name (English)
-                <input value={name} onChange={(event) => setName(event.target.value)} maxLength={100} placeholder="e.g. Tomato, Banana, Potato, Spinach" required />
+                <input value={name} onChange={(event) => setName(event.target.value)} maxLength={100} placeholder="e.g. Tomato, Broccoli, Banana, Spinach" required />
               </label>
               <button className="button button-cream" type="button" onClick={autoFillItem} disabled={isAutofilling}>
-                {isAutofilling ? "Finding details & translating..." : "Auto-fill nutrition + EN/HI/MR tips"}
+                {isAutofilling ? "Fetching verified nutrition & AI tips..." : "Auto-fill full nutrition + photo + EN/HI/MR"}
               </button>
+
+              {photoUrl ? (
+                <div className="dash-photo-preview">
+                  <img src={photoUrl} alt={name || "Produce preview"} />
+                  <span>Auto-matched photo ✓</span>
+                </div>
+              ) : null}
+
               <label className="form-field">Storage tip (English)<input value={storage} onChange={(event) => setStorage(event.target.value)} maxLength={500} required /></label>
               <div className="store-number-fields">
                 <label className="form-field">Carbs / 100 g<input type="number" min="0" max="100" step="any" value={carbs} onChange={(event) => setCarbs(event.target.value)} required /></label>
@@ -319,8 +465,46 @@ export default function DashboardPage() {
                   {regions.map((regionName) => <option key={regionName} value={regionName}>{regionName}</option>)}
                 </select>
               </label>
-              <label className="form-field">How to enjoy (optional)<input value={usageEn} onChange={(event) => setUsageEn(event.target.value)} maxLength={500} placeholder="e.g. Great fresh in salads, curries, and chutneys" /></label>
-              <label className="form-field">Nutrition source<input placeholder="IFCT 2017 or USDA FoodData Central" value={source} onChange={(event) => setSource(event.target.value)} maxLength={500} required /></label>
+
+              <details className="translation-details">
+                <summary>Full Nutrition &amp; Portion Metrics {calories || fibre || vitC ? "(filled ✓)" : "(optional)"}</summary>
+                <div className="translation-details-body">
+                  <div className="store-number-fields">
+                    <label className="form-field">Calories (kcal)<input type="number" min="0" max="950" step="any" value={calories} onChange={(e) => setCalories(e.target.value)} /></label>
+                    <label className="form-field">Glycemic Index<input type="number" min="1" max="115" step="1" value={gi} onChange={(e) => setGi(e.target.value)} placeholder="e.g. 15" /></label>
+                  </div>
+                  <div className="store-number-fields">
+                    <label className="form-field">Fibre (g)<input type="number" min="0" max="100" step="any" value={fibre} onChange={(e) => setFibre(e.target.value)} /></label>
+                    <label className="form-field">Protein (g)<input type="number" min="0" max="100" step="any" value={protein} onChange={(e) => setProtein(e.target.value)} /></label>
+                  </div>
+                  <div className="store-number-fields">
+                    <label className="form-field">Fat (g)<input type="number" min="0" max="100" step="any" value={fat} onChange={(e) => setFat(e.target.value)} /></label>
+                    <label className="form-field">Vitamin C (mg)<input type="number" min="0" max="5000" step="any" value={vitC} onChange={(e) => setVitC(e.target.value)} /></label>
+                  </div>
+                  <div className="store-number-fields">
+                    <label className="form-field">Calcium (mg)<input type="number" min="0" max="5000" step="any" value={calcium} onChange={(e) => setCalcium(e.target.value)} /></label>
+                    <label className="form-field">Iron (mg)<input type="number" min="0" max="500" step="any" value={iron} onChange={(e) => setIron(e.target.value)} /></label>
+                  </div>
+                  <div className="store-number-fields">
+                    <label className="form-field">1 Household Portion<input value={portionUnitEn} onChange={(e) => setPortionUnitEn(e.target.value)} placeholder="1 medium piece" /></label>
+                    <label className="form-field">Portion weight (g)<input type="number" min="5" max="2000" value={portionGrams} onChange={(e) => setPortionGrams(e.target.value)} /></label>
+                  </div>
+                  <label className="form-field">Photo URL (optional)<input value={photoUrl} onChange={(e) => setPhotoUrl(e.target.value)} placeholder="https://..." /></label>
+                </div>
+              </details>
+
+              <details className="translation-details">
+                <summary>Pick Fresh, Safe Wash, Prep &amp; Vendor Cheat Sheet {pickEn || washEn || vendorPitchEn ? "(filled ✓)" : "(optional)"}</summary>
+                <div className="translation-details-body">
+                  <label className="form-field">How to pick fresh<input value={pickEn} onChange={(e) => setPickEn(e.target.value)} maxLength={400} placeholder="Choose firm, blemish-free produce..." /></label>
+                  <label className="form-field">Safe wash &amp; prep (boil/soak first)<input value={washEn} onChange={(e) => setWashEn(e.target.value)} maxLength={400} placeholder="Wash well or blanch/boil 2 min..." /></label>
+                  <label className="form-field">How to consume<input value={usageEn} onChange={(e) => setUsageEn(e.target.value)} maxLength={500} placeholder="Enjoy fresh in salads or cooked curries..." /></label>
+                  <label className="form-field">General serving guidance<input value={safeDailyEn} onChange={(e) => setSafeDailyEn(e.target.value)} maxLength={400} /></label>
+                  <label className="form-field">Vendor selling pitch (Shopkeeper Cheat Sheet)<input value={vendorPitchEn} onChange={(e) => setVendorPitchEn(e.target.value)} maxLength={400} /></label>
+                  <label className="form-field">Zero-waste tip (when softening)<input value={zeroWasteEn} onChange={(e) => setZeroWasteEn(e.target.value)} maxLength={350} /></label>
+                </div>
+              </details>
+
               <details className="translation-details">
                 <summary>Hindi &amp; Marathi translations {nameHi || nameMr ? "(filled ✓)" : "(optional)"}</summary>
                 <div className="translation-details-body">
@@ -330,6 +514,8 @@ export default function DashboardPage() {
                   <label className="form-field">Storage tip (Marathi)<input value={storageMr} onChange={(event) => setStorageMr(event.target.value)} maxLength={500} /></label>
                 </div>
               </details>
+
+              <label className="form-field">Nutrition source<input placeholder="IFCT 2017 or USDA FoodData Central" value={source} onChange={(event) => setSource(event.target.value)} maxLength={500} required /></label>
               <button className="button button-green" type="submit" disabled={isAdding}>
                 {isAdding ? "Saving item and QR..." : "Save item and make it live"}
               </button>

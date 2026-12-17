@@ -4,6 +4,7 @@ import Link from "next/link";
 import QRCode from "qrcode";
 import { FormEvent, useEffect, useState } from "react";
 import { Navbar } from "../../../components/Navbar";
+import { getFreshnessInfo } from "../../../lib/produce-types";
 
 type StoreStock = {
   qr_token: string;
@@ -15,9 +16,11 @@ type StoreStock = {
 type StoreItem = {
   id: string;
   names: Record<string, string>;
+  photo_url?: string;
   card: Record<string, unknown>;
   shelf_life_days?: number;
   nutrition: Record<string, number>;
+  gi?: number | null;
   nutrition_source: string;
   stock: StoreStock | null;
   canEdit: boolean;
@@ -31,6 +34,11 @@ type ItemForm = {
   storage: string;
   storage_hi: string;
   storage_mr: string;
+  wash_en: string;
+  pick_en: string;
+  usage_en: string;
+  vendor_pitch_en: string;
+  zero_waste_en: string;
   shelf_life_days: string;
   source: string;
   carbs: string;
@@ -44,6 +52,11 @@ const emptyForm: ItemForm = {
   storage: "",
   storage_hi: "",
   storage_mr: "",
+  wash_en: "",
+  pick_en: "",
+  usage_en: "",
+  vendor_pitch_en: "",
+  zero_waste_en: "",
   shelf_life_days: "3",
   source: "",
   carbs: "",
@@ -59,6 +72,9 @@ export default function StorePage() {
   const [busyItem, setBusyItem] = useState("");
   const [copiedId, setCopiedId] = useState("");
   const [printItem, setPrintItem] = useState<StoreItem | null>(null);
+  const [bulkPrintOpen, setBulkPrintOpen] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [bulkBusy, setBulkBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
 
@@ -122,6 +138,11 @@ export default function StorePage() {
       storage: String(item.card.storage_en || ""),
       storage_hi: String(item.card.storage_hi || ""),
       storage_mr: String(item.card.storage_mr || ""),
+      wash_en: String(item.card.wash_en || ""),
+      pick_en: String(item.card.pick_en || ""),
+      usage_en: String(item.card.usage_en || ""),
+      vendor_pitch_en: String(item.card.vendor_pitch_en || ""),
+      zero_waste_en: String(item.card.zero_waste_en || ""),
       shelf_life_days: String(item.shelf_life_days ?? item.card.shelf_life_days ?? 3),
       source: item.nutrition_source || "",
       carbs: String(item.nutrition.carbs_g ?? ""),
@@ -149,6 +170,11 @@ export default function StorePage() {
           storage: form.storage,
           storage_hi: form.storage_hi,
           storage_mr: form.storage_mr,
+          wash_en: form.wash_en,
+          pick_en: form.pick_en,
+          usage_en: form.usage_en,
+          vendor_pitch_en: form.vendor_pitch_en,
+          zero_waste_en: form.zero_waste_en,
           shelf_life_days: Number(form.shelf_life_days) || 3,
           source: form.source,
           nutrition: { carbs_g: Number(form.carbs), sugar_g: Number(form.sugar) }
@@ -189,6 +215,34 @@ export default function StorePage() {
     } finally {
       setBusyItem("");
     }
+  }
+
+  async function runMorningRefresh() {
+    if (!selectedIds.length || bulkBusy) return;
+    setError("");
+    setNotice("");
+    setBulkBusy(true);
+    try {
+      const today = new Date().toISOString().slice(0, 10);
+      const response = await fetch("/api/manage", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "bulk_refresh_stock", itemIds: selectedIds, arrival: today })
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Unable to refresh selected items.");
+      setSelectedIds([]);
+      setNotice(`Morning Mandi Refresh done! Updated ${data.updatedCount} item(s) to today (${today}) without changing QR codes.`);
+      await loadItems();
+    } catch (bulkError) {
+      setError(bulkError instanceof Error ? bulkError.message : "Unable to refresh selected items.");
+    } finally {
+      setBulkBusy(false);
+    }
+  }
+
+  function toggleSelection(id: string) {
+    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   }
 
   async function makeQr(item: StoreItem) {
@@ -243,6 +297,7 @@ export default function StorePage() {
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Unable to remove this item.");
       setItems((current) => current.filter((entry) => entry.id !== item.id));
+      setSelectedIds((current) => current.filter((id) => id !== item.id));
       setNotice(data.removedFromStore ? "Item was removed from your store." : "Item and its QR code were removed.");
     } catch (deleteError) {
       setError(deleteError instanceof Error ? deleteError.message : "Unable to remove this item.");
@@ -280,6 +335,13 @@ export default function StorePage() {
     );
   }
 
+  const expiringItems = items.filter((item) => {
+    if (!item.stock?.in_stock) return false;
+    const f = getFreshnessInfo(item.stock.arrival_date, item.shelf_life_days);
+    return f.status === "use_today";
+  });
+  const stockedWithQr = items.filter((item) => item.stock && item.qrImage);
+
   return (
     <main className="dashboard-shell">
       <Navbar variant="dashboard" shopName={shopName} onSignOut={signOut} />
@@ -288,113 +350,201 @@ export default function StorePage() {
           <div>
             <span className="eyebrow">YOUR STORE</span>
             <h1>Your produce</h1>
-            <p className="muted">Toggle stock without changing QR codes, preview shopper pages, or print shelf tags.</p>
+            <p className="muted">10-second morning mandi refresh, spoilage alerts, vendor cheat sheets, and bulk A4 QR tags.</p>
           </div>
           <div className="dashboard-heading-actions">
+            {stockedWithQr.length ? (
+              <button className="button button-cream" type="button" onClick={() => setBulkPrintOpen(true)}>
+                🖨️ Print All Tags (A4)
+              </button>
+            ) : null}
             <Link className="button button-green store-add-button" href="/dashboard#new-item">+ Add item</Link>
           </div>
         </div>
+
+        {/* Spoilage & Zero-Waste Alert Banner */}
+        {expiringItems.length ? (
+          <div className="spoilage-banner" role="status">
+            <div>
+              <strong>⚠️ Zero-Waste Alert ({expiringItems.length} {expiringItems.length === 1 ? "item" : "items"} nearing end of shelf life)</strong>
+              <p>
+                {expiringItems.map((it) => it.names.en).join(", ")} — push today for soups/chutneys or discount to prevent spoilage, or mark Fresh Today after morning mandi restock.
+              </p>
+            </div>
+          </div>
+        ) : null}
+
+        {/* 10-Second Morning Mandi Checklist Bar */}
+        {items.length ? (
+          <div className="mandi-bar">
+            <div className="mandi-bar-copy">
+              <strong>🌅 10-Second Morning Mandi Checklist</strong>
+              <span>Tick items restocked this morning ({selectedIds.length} selected)</span>
+            </div>
+            <div className="mandi-bar-actions">
+              <button
+                type="button"
+                className="button store-action-preview"
+                onClick={() => setSelectedIds(selectedIds.length === items.length ? [] : items.map((it) => it.id))}
+              >
+                {selectedIds.length === items.length ? "Unselect all" : "Select all"}
+              </button>
+              <button
+                type="button"
+                className="button button-green"
+                disabled={!selectedIds.length || bulkBusy}
+                onClick={() => void runMorningRefresh()}
+              >
+                {bulkBusy ? "Updating..." : `Mark Fresh Today (${selectedIds.length})`}
+              </button>
+            </div>
+          </div>
+        ) : null}
+
         {error ? <div className="form-error" role="alert">{error}</div> : null}
         {notice ? <div className="form-success" role="status">{notice}</div> : null}
+
         {items.length ? (
           <div className="store-grid">
-            {items.map((item) => (
-              <article className="store-card" key={item.id}>
-                <div className="store-card-heading">
-                  <div>
-                    <span className="store-category">Produce · {item.shelf_life_days ?? 3}d shelf life</span>
-                    <h2>{item.names.en || "Produce item"}</h2>
-                    <div className="lang-badges">
-                      <span className="lang-badge">EN</span>
-                      {item.names.hi || item.card.storage_hi ? <span className="lang-badge">हिन्दी ✓</span> : null}
-                      {item.names.mr || item.card.storage_mr ? <span className="lang-badge">मराठी ✓</span> : null}
-                    </div>
-                  </div>
-                  <span className={`store-status${item.stock?.in_stock ? " is-live" : item.stock ? " is-out" : " is-missing"}`}>
-                    {item.stock?.in_stock ? "In stock" : item.stock ? "Out of stock" : "QR needed"}
-                  </span>
-                </div>
-                {editingId === item.id ? (
-                  <form className="store-edit-form" onSubmit={saveEdit}>
-                    <label className="form-field">Produce name (English)<input value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} maxLength={100} required /></label>
-                    <label className="form-field">Storage tip (English)<input value={form.storage} onChange={(event) => setForm({ ...form, storage: event.target.value })} maxLength={500} required /></label>
-                    <div className="store-number-fields">
-                      <label className="form-field">Carbohydrate / 100 g<input type="number" min="0" max="100" step="any" value={form.carbs} onChange={(event) => setForm({ ...form, carbs: event.target.value })} required /></label>
-                      <label className="form-field">Sugar / 100 g<input type="number" min="0" max="100" step="any" value={form.sugar} onChange={(event) => setForm({ ...form, sugar: event.target.value })} required /></label>
-                    </div>
-                    <label className="form-field">Shelf life (days)<input type="number" min="1" max="365" value={form.shelf_life_days} onChange={(event) => setForm({ ...form, shelf_life_days: event.target.value })} required /></label>
-                    <label className="form-field">Nutrition source<input value={form.source} onChange={(event) => setForm({ ...form, source: event.target.value })} maxLength={500} required /></label>
-                    <details className="translation-details">
-                      <summary>Edit Hindi &amp; Marathi text</summary>
-                      <div className="translation-details-body">
-                        <label className="form-field">Name (Hindi)<input value={form.name_hi} onChange={(event) => setForm({ ...form, name_hi: event.target.value })} maxLength={120} /></label>
-                        <label className="form-field">Name (Marathi)<input value={form.name_mr} onChange={(event) => setForm({ ...form, name_mr: event.target.value })} maxLength={120} /></label>
-                        <label className="form-field">Storage (Hindi)<input value={form.storage_hi} onChange={(event) => setForm({ ...form, storage_hi: event.target.value })} maxLength={500} /></label>
-                        <label className="form-field">Storage (Marathi)<input value={form.storage_mr} onChange={(event) => setForm({ ...form, storage_mr: event.target.value })} maxLength={500} /></label>
+            {items.map((item) => {
+              const freshness = item.stock ? getFreshnessInfo(item.stock.arrival_date, item.shelf_life_days) : null;
+              const isSelected = selectedIds.includes(item.id);
+              const vendorPitch = String(item.card.vendor_pitch_hi || item.card.vendor_pitch_en || "").trim();
+              const zeroWaste = String(item.card.zero_waste_en || "").trim();
+
+              return (
+                <article className={`store-card${isSelected ? " is-checked" : ""}`} key={item.id}>
+                  <div className="store-card-heading">
+                    <div className="store-title-wrap">
+                      <label className="mandi-checkbox-label">
+                        <input
+                          type="checkbox"
+                          checked={isSelected}
+                          onChange={() => toggleSelection(item.id)}
+                          aria-label={`Select ${item.names.en || "item"} for morning mandi refresh`}
+                        />
+                        <span className="store-category">Produce · {item.shelf_life_days ?? 3}d shelf life</span>
+                      </label>
+                      <h2>{item.names.en || "Produce item"}</h2>
+                      <div className="lang-badges">
+                        <span className="lang-badge">EN</span>
+                        {item.names.hi || item.card.storage_hi ? <span className="lang-badge">हिन्दी ✓</span> : null}
+                        {item.names.mr || item.card.storage_mr ? <span className="lang-badge">मराठी ✓</span> : null}
+                        {freshness?.status === "use_today" && item.stock?.in_stock ? (
+                          <span className="lang-badge is-warn">⚠️ Zero-Waste Pick</span>
+                        ) : null}
                       </div>
-                    </details>
-                    <div className="store-card-actions">
-                      <button className="button button-green" type="submit" disabled={busyItem === item.id}>{busyItem === item.id ? "Saving..." : "Save changes"}</button>
-                      <button className="button store-action-edit" type="button" onClick={() => setEditingId("")}>Cancel</button>
                     </div>
-                  </form>
-                ) : (
-                  <>
-                    <div className="store-storage">
-                      <span className="store-section-label">Storage tip</span>
-                      <p>{String(item.card.storage_en || "No tip recorded yet.")}</p>
-                    </div>
-                    <div className="store-nutrition">
-                      <span className="is-carbs">Carbs <b>{item.nutrition.carbs_g ?? "—"} g</b></span>
-                      <span className="is-sugar">Sugar <b>{item.nutrition.sugar_g ?? "—"} g</b></span>
-                    </div>
-                    {item.stock && item.qrImage ? (
-                      <div className="store-qr">
-                        <img src={item.qrImage} alt={`QR code for ${item.names.en || "produce"}`} />
-                        <div>
-                          <span className="store-section-label">QR code</span>
-                          <b>{item.stock.region || "Region not set"}</b>
-                          <p className="muted">Arrival: {item.stock.arrival_date}</p>
-                          <div className="store-qr-actions">
-                            <button className="button store-action-qr" type="button" onClick={() => setPrintItem(item)}>Print tag</button>
-                            <a className="button store-action-preview" href={item.qrImage} download={`freshleaf-${(item.names.en || "item").toLowerCase().replace(/[^a-z0-9]+/g, "-")}-qr.png`}>PNG</a>
-                            <Link className="button store-action-preview" href={`/?item=${encodeURIComponent(item.stock.qr_token)}`}>Preview ↗</Link>
-                            <button className="button store-action-preview" type="button" onClick={() => void copyItemLink(item)}>
-                              {copiedId === item.id ? "Copied" : "Copy link"}
-                            </button>
+                    <span className={`store-status${item.stock?.in_stock ? " is-live" : item.stock ? " is-out" : " is-missing"}`}>
+                      {item.stock?.in_stock ? "In stock" : item.stock ? "Out of stock" : "QR needed"}
+                    </span>
+                  </div>
+
+                  {editingId === item.id ? (
+                    <form className="store-edit-form" onSubmit={saveEdit}>
+                      <label className="form-field">Produce name (English)<input value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} maxLength={100} required /></label>
+                      <label className="form-field">Storage tip (English)<input value={form.storage} onChange={(event) => setForm({ ...form, storage: event.target.value })} maxLength={500} required /></label>
+                      <div className="store-number-fields">
+                        <label className="form-field">Carbohydrate / 100 g<input type="number" min="0" max="100" step="any" value={form.carbs} onChange={(event) => setForm({ ...form, carbs: event.target.value })} required /></label>
+                        <label className="form-field">Sugar / 100 g<input type="number" min="0" max="100" step="any" value={form.sugar} onChange={(event) => setForm({ ...form, sugar: event.target.value })} required /></label>
+                      </div>
+                      <label className="form-field">Shelf life (days)<input type="number" min="1" max="365" value={form.shelf_life_days} onChange={(event) => setForm({ ...form, shelf_life_days: event.target.value })} required /></label>
+                      <label className="form-field">Nutrition source<input value={form.source} onChange={(event) => setForm({ ...form, source: event.target.value })} maxLength={500} required /></label>
+                      <details className="translation-details">
+                        <summary>Edit Kitchen Prep, Vendor Cheat Sheet &amp; Hindi/Marathi</summary>
+                        <div className="translation-details-body">
+                          <label className="form-field">How to pick fresh<input value={form.pick_en} onChange={(e) => setForm({ ...form, pick_en: e.target.value })} maxLength={400} /></label>
+                          <label className="form-field">Safe wash &amp; prep<input value={form.wash_en} onChange={(e) => setForm({ ...form, wash_en: e.target.value })} maxLength={400} /></label>
+                          <label className="form-field">How to consume<input value={form.usage_en} onChange={(e) => setForm({ ...form, usage_en: e.target.value })} maxLength={500} /></label>
+                          <label className="form-field">Vendor selling pitch<input value={form.vendor_pitch_en} onChange={(e) => setForm({ ...form, vendor_pitch_en: e.target.value })} maxLength={400} /></label>
+                          <label className="form-field">Zero-waste tip<input value={form.zero_waste_en} onChange={(e) => setForm({ ...form, zero_waste_en: e.target.value })} maxLength={350} /></label>
+                          <label className="form-field">Name (Hindi)<input value={form.name_hi} onChange={(event) => setForm({ ...form, name_hi: event.target.value })} maxLength={120} /></label>
+                          <label className="form-field">Name (Marathi)<input value={form.name_mr} onChange={(event) => setForm({ ...form, name_mr: event.target.value })} maxLength={120} /></label>
+                          <label className="form-field">Storage (Hindi)<input value={form.storage_hi} onChange={(event) => setForm({ ...form, storage_hi: event.target.value })} maxLength={500} /></label>
+                          <label className="form-field">Storage (Marathi)<input value={form.storage_mr} onChange={(event) => setForm({ ...form, storage_mr: event.target.value })} maxLength={500} /></label>
+                        </div>
+                      </details>
+                      <div className="store-card-actions">
+                        <button className="button button-green" type="submit" disabled={busyItem === item.id}>{busyItem === item.id ? "Saving..." : "Save changes"}</button>
+                        <button className="button store-action-edit" type="button" onClick={() => setEditingId("")}>Cancel</button>
+                      </div>
+                    </form>
+                  ) : (
+                    <>
+                      <div className="store-storage">
+                        <span className="store-section-label">Storage tip</span>
+                        <p>{String(item.card.storage_en || "No tip recorded yet.")}</p>
+                      </div>
+                      <div className="store-nutrition">
+                        <span className="is-carbs">Carbs <b>{item.nutrition.carbs_g ?? "—"} g</b></span>
+                        <span className="is-sugar">Sugar <b>{item.nutrition.sugar_g ?? "—"} g</b></span>
+                        {typeof item.nutrition.calories === "number" ? (
+                          <span className="is-cal">Energy <b>{item.nutrition.calories} kcal</b></span>
+                        ) : null}
+                      </div>
+
+                      {/* Vendor Cheat Sheet */}
+                      {vendorPitch || zeroWaste ? (
+                        <details className="vendor-cheat-sheet">
+                          <summary>🗣️ Vendor Cheat Sheet (How to explain &amp; sell)</summary>
+                          <div className="vendor-cheat-body">
+                            {vendorPitch ? <p><b>Quick pitch:</b> {vendorPitch}</p> : null}
+                            {item.card.vendor_pitch_en && item.card.vendor_pitch_hi ? (
+                              <p className="muted">{String(item.card.vendor_pitch_en)}</p>
+                            ) : null}
+                            {zeroWaste ? <p><b>♻️ Zero-waste tip:</b> {zeroWaste}</p> : null}
+                          </div>
+                        </details>
+                      ) : null}
+
+                      {item.stock && item.qrImage ? (
+                        <div className="store-qr">
+                          <img src={item.qrImage} alt={`QR code for ${item.names.en || "produce"}`} />
+                          <div>
+                            <span className="store-section-label">QR code</span>
+                            <b>{item.stock.region || "Region not set"}</b>
+                            <p className="muted">Arrival: {item.stock.arrival_date}</p>
+                            <div className="store-qr-actions">
+                              <button className="button store-action-qr" type="button" onClick={() => setPrintItem(item)}>Print tag</button>
+                              <a className="button store-action-preview" href={item.qrImage} download={`freshleaf-${(item.names.en || "item").toLowerCase().replace(/[^a-z0-9]+/g, "-")}-qr.png`}>PNG</a>
+                              <Link className="button store-action-preview" href={`/?item=${encodeURIComponent(item.stock.qr_token)}`}>Preview ↗</Link>
+                              <button className="button store-action-preview" type="button" onClick={() => void copyItemLink(item)}>
+                                {copiedId === item.id ? "Copied" : "Copy link"}
+                              </button>
+                            </div>
                           </div>
                         </div>
+                      ) : (
+                        <div className="store-no-qr">
+                          <span>This item doesn&apos;t have a QR code yet.</span>
+                          <button className="button store-action-qr" type="button" onClick={() => void makeQr(item)} disabled={busyItem === item.id}>
+                            {busyItem === item.id ? "Creating..." : "Create QR code"}
+                          </button>
+                        </div>
+                      )}
+                      <details className="store-source">
+                        <summary>Nutrition source</summary>
+                        <p>{item.nutrition_source || "Not recorded"}</p>
+                      </details>
+                      <div className="store-card-actions">
+                        {item.stock ? (
+                          <button
+                            className={`button store-action-stock${item.stock.in_stock ? "" : " is-restock"}`}
+                            type="button"
+                            onClick={() => void toggleStock(item)}
+                            disabled={busyItem === item.id}
+                          >
+                            {item.stock.in_stock ? "Mark out of stock" : "Back in stock"}
+                          </button>
+                        ) : null}
+                        {item.canEdit ? <button className="button store-action-edit" type="button" onClick={() => beginEdit(item)}>Edit details</button> : null}
+                        <button className="button button-red store-action-remove" type="button" onClick={() => void removeItem(item)} disabled={busyItem === item.id}>Remove</button>
                       </div>
-                    ) : (
-                      <div className="store-no-qr">
-                        <span>This item doesn&apos;t have a QR code yet.</span>
-                        <button className="button store-action-qr" type="button" onClick={() => void makeQr(item)} disabled={busyItem === item.id}>
-                          {busyItem === item.id ? "Creating..." : "Create QR code"}
-                        </button>
-                      </div>
-                    )}
-                    <details className="store-source">
-                      <summary>Nutrition source</summary>
-                      <p>{item.nutrition_source || "Not recorded"}</p>
-                    </details>
-                    <div className="store-card-actions">
-                      {item.stock ? (
-                        <button
-                          className={`button store-action-stock${item.stock.in_stock ? "" : " is-restock"}`}
-                          type="button"
-                          onClick={() => void toggleStock(item)}
-                          disabled={busyItem === item.id}
-                        >
-                          {item.stock.in_stock ? "Mark out of stock" : "Back in stock"}
-                        </button>
-                      ) : null}
-                      {item.canEdit ? <button className="button store-action-edit" type="button" onClick={() => beginEdit(item)}>Edit details</button> : null}
-                      <button className="button button-red store-action-remove" type="button" onClick={() => void removeItem(item)} disabled={busyItem === item.id}>Remove</button>
-                    </div>
-                  </>
-                )}
-              </article>
-            ))}
+                    </>
+                  )}
+                </article>
+              );
+            })}
           </div>
         ) : (
           <div className="store-empty">
@@ -406,6 +556,7 @@ export default function StorePage() {
         )}
       </section>
 
+      {/* Single Tag Print Modal */}
       {printItem && printItem.qrImage ? (
         <div className="print-modal-backdrop" role="dialog" aria-modal="true" aria-label="Print QR shelf tag">
           <div className="print-modal">
@@ -422,6 +573,31 @@ export default function StorePage() {
             <div className="print-modal-actions">
               <button className="button button-green" type="button" onClick={() => window.print()}>Print now</button>
               <button className="button store-action-edit" type="button" onClick={() => setPrintItem(null)}>Close</button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {/* Bulk A4 Print Sheet Modal */}
+      {bulkPrintOpen ? (
+        <div className="print-modal-backdrop" role="dialog" aria-modal="true" aria-label="Bulk A4 QR print sheet">
+          <div className="print-modal is-bulk">
+            <div className="bulk-print-grid">
+              {stockedWithQr.map((item) => (
+                <div className="print-tag-card is-compact" key={`bulk-${item.id}`}>
+                  <div className="print-tag-shop">{shopName} · FreshLeaf</div>
+                  <h3 className="print-tag-title is-sm">{item.names.en || "Produce"}</h3>
+                  {item.names.hi || item.names.mr ? (
+                    <p className="print-tag-sub">{[item.names.hi, item.names.mr].filter(Boolean).join(" · ")}</p>
+                  ) : null}
+                  <img className="print-tag-qr is-sm" src={item.qrImage} alt={`QR for ${item.names.en || "produce"}`} />
+                  <p className="print-tag-langs">English · हिन्दी · मराठी</p>
+                </div>
+              ))}
+            </div>
+            <div className="print-modal-actions">
+              <button className="button button-green" type="button" onClick={() => window.print()}>Print A4 Sheet</button>
+              <button className="button store-action-edit" type="button" onClick={() => setBulkPrintOpen(false)}>Close</button>
             </div>
           </div>
         </div>

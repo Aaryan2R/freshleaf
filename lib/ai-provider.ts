@@ -53,7 +53,7 @@ export async function askProvider(provider: string, model: string, system: strin
       },
       body: JSON.stringify({
         model,
-        max_tokens: 300,
+        max_tokens: 1200,
         system,
         messages: [{ role: "user", content: prompt }]
       })

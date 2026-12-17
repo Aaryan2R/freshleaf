@@ -2,130 +2,160 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { FormEvent, Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { Navbar } from "../components/Navbar";
-
-type Item = {
-  id: string;
-  names: Record<string, string>;
-  photo_url?: string;
-  card: Record<string, unknown>;
-  shelf_life_days: number;
-  nutrition: Record<string, number>;
-  gi?: number | null;
-  nutrition_source: string;
-};
-
-type Stock = {
-  qr_token: string;
-  arrival_date: string;
-  region: string;
-  in_stock: boolean;
-};
+import { ProduceChatWidget } from "../components/ProduceChatWidget";
+import {
+  NUTRITION_META,
+  detectStorageMode,
+  getFreshnessInfo,
+  getGiBadge,
+  getSugarBadge,
+  scaleNutrient,
+  type FaqItem,
+  type ProduceItem,
+  type StockInfo
+} from "../lib/produce-types";
 
 const localizedCopy: Record<string, {
   eyebrow: string;
   fromShop: string;
   outOfStock: string;
   arrived: string;
+  daysAgo: string;
+  today: string;
+  daysFreshLeft: string;
+  useSoon: string;
+  useToday: string;
+  fridgeBadge: string;
+  roomBadge: string;
   listen: string;
   stopListening: string;
+  seniorLabel: string;
+  pickTitle: string;
+  washTitle: string;
+  usageTitle: string;
   storage: string;
   shelfLife: string;
   days: string;
-  usage: string;
   nutrition: string;
-  askEyebrow: string;
-  askTitle: string;
-  privacyNote: string;
-  questionLabel: string;
-  questionPlaceholder: string;
-  askBtn: string;
-  askingBtn: string;
+  portionLabel: string;
+  safeDailyTitle: string;
+  faqTitle: string;
+  faqSub: string;
+  chatBannerTitle: string;
+  chatBannerSub: string;
+  openChatBtn: string;
   disclaimer: string;
-  jumpStorage: string;
+  jumpKitchen: string;
   jumpNutrition: string;
-  jumpAsk: string;
+  jumpFaq: string;
   fallbackNotice: string;
-  chips: string[];
 }> = {
   English: {
     eyebrow: "FRESH FROM YOUR LOCAL SHOP",
     fromShop: "From",
     outOfStock: "Currently out of stock at this shop. Ask the shopkeeper when the next batch arrives.",
     arrived: "Arrived",
-    listen: "Listen",
-    stopListening: "Stop audio",
-    storage: "Storage tips",
-    shelfLife: "Shelf life",
+    daysAgo: "days ago",
+    today: "today",
+    daysFreshLeft: "days fresh left",
+    useSoon: "Best used soon",
+    useToday: "Use today (soup / chutney / curry)",
+    fridgeBadge: "Keep Refrigerated",
+    roomBadge: "Room Temperature",
+    listen: "Listen Full Card",
+    stopListening: "Stop Audio",
+    seniorLabel: "A+ Senior",
+    pickTitle: "How to Pick Fresh",
+    washTitle: "Wash & Prep Safely",
+    usageTitle: "How to Consume",
+    storage: "Storage Tips",
+    shelfLife: "Shelf Life",
     days: "days",
-    usage: "How to enjoy it",
-    nutrition: "Nutrition per 100 g",
-    askEyebrow: "A LITTLE MORE TO KNOW",
-    askTitle: "Ask about this produce",
-    privacyNote: "Please don't enter personal health details.",
-    questionLabel: "Your question",
-    questionPlaceholder: "How should I store it?",
-    askBtn: "Ask a question",
-    askingBtn: "Checking...",
+    nutrition: "Nutrition & Portion Calculator",
+    portionLabel: "Choose household measure (no scale needed):",
+    safeDailyTitle: "General Serving Guidance",
+    faqTitle: "Quick Approved Answers (Works Offline of AI)",
+    faqSub: "Tap any question below for an instant verified answer.",
+    chatBannerTitle: "Have a specific question?",
+    chatBannerSub: "Chat continuously about this item using voice or text in English, Hindi, or Marathi.",
+    openChatBtn: "💬 Open Produce Chat",
     disclaimer: "General information only—not medical advice. Ask your doctor or dietitian.",
-    jumpStorage: "Storage",
+    jumpKitchen: "Pick & Wash",
     jumpNutrition: "Nutrition",
-    jumpAsk: "Ask AI",
-    fallbackNotice: "Hindi/Marathi translation not added yet — showing English.",
-    chips: ["How should I store it?", "How much sugar per 100 g?", "How long does it stay fresh?"]
+    jumpFaq: "FAQs",
+    fallbackNotice: "Regional translation not added yet — showing English."
   },
   Hindi: {
     eyebrow: "आपकी स्थानीय दुकान से ताज़ा",
     fromShop: "दुकान:",
     outOfStock: "यह उपज अभी इस दुकान में स्टॉक में नहीं है। नए स्टॉक के बारे में दुकानदार से पूछें।",
-    arrived: "आगमन तिथि",
-    listen: "सुनें",
-    stopListening: "रोकें",
+    arrived: "आगमन",
+    daysAgo: "दिन पहले",
+    today: "आज",
+    daysFreshLeft: "दिन ताज़गी शेष",
+    useSoon: "जल्द उपयोग करें",
+    useToday: "आज ही उपयोग करें (सब्ज़ी / सूप)",
+    fridgeBadge: "फ्रिज में रखें",
+    roomBadge: "सामान्य तापमान",
+    listen: "पूरा कार्ड सुनें",
+    stopListening: "ऑडियो रोकें",
+    seniorLabel: "A+ बड़ा टेक्स्ट",
+    pickTitle: "ताज़ा कैसे चुनें",
+    washTitle: "सुरक्षित धुलाई व तैयारी",
+    usageTitle: "कैसे खाएं / पकाएं",
     storage: "सहेजने के तरीके",
     shelfLife: "ताज़गी की अवधि",
     days: "दिन",
-    usage: "उपयोग कैसे करें",
-    nutrition: "पोषण प्रति 100 ग्राम",
-    askEyebrow: "अधिक जानकारी",
-    askTitle: "इस उपज के बारे में पूछें",
-    privacyNote: "कृपया अपनी व्यक्तिगत स्वास्थ्य जानकारी न लिखें।",
-    questionLabel: "आपका प्रश्न",
-    questionPlaceholder: "इसे कैसे रखें?",
-    askBtn: "प्रश्न पूछें",
-    askingBtn: "उत्तर खोजा जा रहा है...",
+    nutrition: "पोषण व मात्रा कैलकुलेटर",
+    portionLabel: "घरेलू माप चुनें (तराज़ू की ज़रूरत नहीं):",
+    safeDailyTitle: "सामान्य दैनिक मात्रा",
+    faqTitle: "तुरंत उत्तर (FAQs)",
+    faqSub: "किसी भी प्रश्न पर टैप करें।",
+    chatBannerTitle: "कोई और सवाल है?",
+    chatBannerSub: "बोलकर या लिखकर इस उपज के बारे में लगातार चैट करें।",
+    openChatBtn: "💬 चैट खोलें",
     disclaimer: "यह सामान्य जानकारी है, डॉक्टर की सलाह का विकल्प नहीं। अपने डॉक्टर या डायटिशियन से पूछें।",
-    jumpStorage: "भंडारण",
+    jumpKitchen: "चुनना व धोना",
     jumpNutrition: "पोषण",
-    jumpAsk: "प्रश्न पूछें",
-    fallbackNotice: "हिन्दी अनुवाद उपलब्ध नहीं है — अंग्रेज़ी में दिखाया जा रहा है।",
-    chips: ["इसे कैसे रखें?", "100 ग्राम में कितनी चीनी है?", "यह कितने दिन ताज़ा रहता है?"]
+    jumpFaq: "सवाल-जवाब",
+    fallbackNotice: "हिन्दी अनुवाद उपलब्ध नहीं है — अंग्रेज़ी में दिखाया जा रहा है।"
   },
   Marathi: {
     eyebrow: "तुमच्या स्थानिक दुकानातून ताजे",
     fromShop: "दुकान:",
     outOfStock: "हे उत्पादन सध्या या दुकानात स्टॉकमध्ये नाही. नवीन स्टॉकबद्दल दुकानदाराला विचारा.",
-    arrived: "आगमन तारीख",
-    listen: "ऐका",
-    stopListening: "थांबवा",
+    arrived: "आगमन",
+    daysAgo: "दिवसांपूर्वी",
+    today: "आज",
+    daysFreshLeft: "दिवस ताजेपणा शिल्लक",
+    useSoon: "लवकर वापरा",
+    useToday: "आजच वापरा (भाजी / सूप)",
+    fridgeBadge: "फ्रिजमध्ये ठेवा",
+    roomBadge: "खोलीच्या तापमानात",
+    listen: "संपूर्ण माहिती ऐका",
+    stopListening: "ऑडिओ थांबवा",
+    seniorLabel: "A+ मोठे अक्षर",
+    pickTitle: "ताजे कसे निवडावे",
+    washTitle: "स्वच्छ धुणे व तयारी",
+    usageTitle: "कसे वापरावे / शिजवावे",
     storage: "साठवणुकीच्या टिप्स",
     shelfLife: "टिकण्याची क्षमता",
     days: "दिवस",
-    usage: "कसे वापरावे",
-    nutrition: "पोषणमूल्ये प्रति १०० ग्रॅम",
-    askEyebrow: "अधिक माहिती",
-    askTitle: "या उत्पादनाबद्दल विचारा",
-    privacyNote: "कृपया वैयक्तिक आरोग्य माहिती लिहू नका.",
-    questionLabel: "तुमचा प्रश्न",
-    questionPlaceholder: "हे कसे साठवावे?",
-    askBtn: "प्रश्न विचारा",
-    askingBtn: "उत्तर शोधत आहे...",
+    nutrition: "पोषणमूल्ये व प्रमाण कॅल्क्युलेटर",
+    portionLabel: "घरगुती माप निवडा (वजनकाट्याशिवाय):",
+    safeDailyTitle: "सामान्य दैनंदिन प्रमाण",
+    faqTitle: "तयार प्रश्नोत्तरे (FAQs)",
+    faqSub: "त्वरित उत्तरासाठी प्रश्नावर टॅप करा.",
+    chatBannerTitle: "आणखी काही प्रश्न आहेत?",
+    chatBannerSub: "बोलून किंवा लिहून या उत्पादनाबद्दल सविस्तर चॅट करा.",
+    openChatBtn: "💬 चॅट उघडा",
     disclaimer: "ही सामान्य माहिती आहे, डॉक्टरांच्या सल्ल्याचा पर्याय नाही. तुमच्या डॉक्टर किंवा आहारतज्ज्ञांना विचारा.",
-    jumpStorage: "साठवणूक",
+    jumpKitchen: "निवड व स्वच्छता",
     jumpNutrition: "पोषणमूल्ये",
-    jumpAsk: "प्रश्न विचारा",
-    fallbackNotice: "मराठी भाषांतर उपलब्ध नाही — इंग्रजीत दाखवले आहे.",
-    chips: ["हे कसे साठवावे?", "१०० ग्रॅममध्ये किती साखर आहे?", "हे किती दिवस ताजे राहते?"]
+    jumpFaq: "प्रश्नोत्तरे",
+    fallbackNotice: "मराठी भाषांतर उपलब्ध नाही — इंग्रजीत दाखवले आहे."
   }
 };
 
@@ -176,11 +206,11 @@ function LandingPage() {
           </article>
           <article className="step-card">
             <span className="step-number">02</span><span className="step-icon">◉</span>
-            <h3>Explore the details</h3><p>See arrival details, storage tips and sourced nutrition information.</p>
+            <h3>Explore the details</h3><p>See arrival details, storage tips, kitchen portions, and sourced nutrition.</p>
           </article>
           <article className="step-card">
             <span className="step-number">03</span><span className="step-icon">♡</span>
-            <h3>Choose with confidence</h3><p>Read in English, Hindi or Marathi. No customer account needed.</p>
+            <h3>Ask by voice or text</h3><p>Read or listen in English, Hindi, or Marathi. No customer account needed.</p>
           </article>
         </div>
       </section>
@@ -188,7 +218,7 @@ function LandingPage() {
         <div>
           <span className="eyebrow">FOR NEIGHBOURHOOD SHOPS</span>
           <h2>Make your produce easier to discover.</h2>
-          <p>Keep item information clear and update stock without changing its QR tag.</p>
+          <p>Morning mandi checklist, spoilage alerts, vendor cheat sheets, and permanent QR tags.</p>
         </div>
         <div className="shop-actions">
           <Link className="button button-cream" href="/register">Register a shop <span aria-hidden="true">→</span></Link>
@@ -206,19 +236,21 @@ function LandingPage() {
 }
 
 function ProduceScannerView({ token }: { token: string }) {
-  const [item, setItem] = useState<Item | null>(null);
-  const [stock, setStock] = useState<Stock | null>(null);
+  const [item, setItem] = useState<ProduceItem | null>(null);
+  const [stock, setStock] = useState<StockInfo | null>(null);
   const [shopName, setShopName] = useState("");
   const [loading, setLoading] = useState(true);
   const [lang, setLang] = useState("English");
-  const [question, setQuestion] = useState("");
-  const [answer, setAnswer] = useState("");
-  const [asking, setAsking] = useState(false);
+  const [seniorMode, setSeniorMode] = useState(false);
+  const [portionGrams, setPortionGrams] = useState<number>(100);
+  const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(0);
+  const [chatOpen, setChatOpen] = useState(false);
   const [speaking, setSpeaking] = useState(false);
 
   useEffect(() => {
     let active = true;
     setLoading(true);
+    setChatOpen(false);
     fetch(`/api/item?token=${encodeURIComponent(token)}`, { cache: "no-store" })
       .then(async (res) => (res.ok ? res.json() : null))
       .then((data) => {
@@ -227,6 +259,8 @@ function ProduceScannerView({ token }: { token: string }) {
           setStock(data.stock);
           setItem(data.item);
           setShopName(data.shopName || "");
+          setPortionGrams(100);
+          setOpenFaqIdx(0);
         } else {
           setStock(null);
           setItem(null);
@@ -250,34 +284,15 @@ function ProduceScannerView({ token }: { token: string }) {
     };
   }, [token]);
 
-  async function askQuestion(overrideQuestion?: string) {
-    const activeQuestion = (overrideQuestion ?? question).trim();
-    if (!item || !activeQuestion || asking) return;
-    if (overrideQuestion !== undefined) setQuestion(overrideQuestion);
-    setAnswer("");
-    setAsking(true);
-    try {
-      const response = await fetch("/api/chat", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          question: activeQuestion,
-          language: lang,
-          qrToken: token
-        })
-      });
-      const data = await response.json();
-      setAnswer(data.answer || (response.ok ? "Please try the suggested questions." : data.error || "Please try the suggested questions."));
-    } catch {
-      setAnswer("Please try the suggested questions.");
-    } finally {
-      setAsking(false);
-    }
-  }
-
-  function handleAskSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    void askQuestion();
+  function speakText(text: string) {
+    if (!("speechSynthesis" in window) || !text) return;
+    window.speechSynthesis.cancel();
+    const speech = new SpeechSynthesisUtterance(text);
+    speech.lang = lang === "Hindi" ? "hi-IN" : lang === "Marathi" ? "mr-IN" : "en-IN";
+    speech.onend = () => setSpeaking(false);
+    speech.onerror = () => setSpeaking(false);
+    setSpeaking(true);
+    window.speechSynthesis.speak(speech);
   }
 
   function toggleListen(text: string) {
@@ -287,14 +302,7 @@ function ProduceScannerView({ token }: { token: string }) {
       setSpeaking(false);
       return;
     }
-    if (!text) return;
-    window.speechSynthesis.cancel();
-    const speech = new SpeechSynthesisUtterance(text);
-    speech.lang = lang === "Hindi" ? "hi-IN" : lang === "Marathi" ? "mr-IN" : "en-IN";
-    speech.onend = () => setSpeaking(false);
-    speech.onerror = () => setSpeaking(false);
-    setSpeaking(true);
-    window.speechSynthesis.speak(speech);
+    speakText(text);
   }
 
   if (loading) {
@@ -329,135 +337,297 @@ function ProduceScannerView({ token }: { token: string }) {
   const key = languageKeys[lang] || "en";
   const copy = localizedCopy[lang] || localizedCopy.English;
   const card = item.card || {};
-  const name = item.names[key] || item.names.en || "Produce";
-  const localizedStorage = String(card[`storage_${key}`] || "").trim();
-  const englishStorage = String(card.storage_en || "").trim();
-  const storage = localizedStorage || englishStorage;
-  const showingEnglishFallback = key !== "en" && !localizedStorage && Boolean(englishStorage);
-  const localizedUsage = String(card[`usage_${key}`] || "").trim();
-  const usage = localizedUsage || String(card.usage_en || "").trim();
-  const nutrition = item.nutrition || {};
-  const nutritionLabels: Record<string, string> = {
-    carbs_g: "Carbohydrate",
-    sugar_g: "Sugar",
-    protein_g: "Protein",
-    fibre_g: "Fibre",
-    fat_g: "Fat",
-    calories: "Calories"
+
+  const pickLangField = (prefix: string) => {
+    const localized = String(card[`${prefix}_${key}`] || "").trim();
+    const english = String(card[`${prefix}_en`] || "").trim();
+    return { text: localized || english, fallback: key !== "en" && !localized && Boolean(english) };
   };
 
+  const name = item.names[key] || item.names.en || "Produce";
+  const storage = pickLangField("storage");
+  const pickTip = pickLangField("pick");
+  const washTip = pickLangField("wash");
+  const usageTip = pickLangField("usage");
+  const safeDaily = pickLangField("safe_daily");
+  const zeroWaste = pickLangField("zero_waste");
+
+  const unitGrams = Number(card.portion_grams) > 0 ? Number(card.portion_grams) : 120;
+  const unitLabel = String(card[`portion_unit_${key}`] || card.portion_unit_en || "1 serving");
+  const rawPortionOptions = [
+    { label: "100 g", grams: 100 },
+    { label: `${unitLabel} (${unitGrams} g)`, grams: unitGrams },
+    { label: key === "hi" ? "1 कटोरी (150 g)" : key === "mr" ? "१ वाटी (150 g)" : "1 Katori / Cup (150 g)", grams: 150 },
+    { label: key === "hi" ? "1 पाव (250 g)" : key === "mr" ? "१ पाव (250 g)" : "1 Pao (250 g)", grams: 250 }
+  ];
+  const seenGrams = new Set<number>();
+  const portionOptions = rawPortionOptions.filter((opt) => {
+    if (seenGrams.has(opt.grams)) return false;
+    seenGrams.add(opt.grams);
+    return true;
+  });
+
+  const nutrition = item.nutrition || {};
+  const visibleNutrients = NUTRITION_META.filter((m) => typeof nutrition[m.key] === "number");
+  const sugarBadge = getSugarBadge(nutrition.sugar_g);
+  const giBadge = getGiBadge(item.gi);
+  const freshness = getFreshnessInfo(stock.arrival_date, item.shelf_life_days);
+  const storageMode = detectStorageMode(String(card.storage_en || storage.text));
+  const faqs: FaqItem[] = Array.isArray(item.faq) ? item.faq : [];
+
+  const audioTourText = [
+    name,
+    `${copy.arrived} ${freshness.daysOld === 0 ? copy.today : `${freshness.daysOld} ${copy.daysAgo}`}. ${freshness.daysLeft} ${copy.daysFreshLeft}`,
+    pickTip.text ? `${copy.pickTitle}: ${pickTip.text}` : "",
+    storage.text ? `${copy.storage}: ${storage.text}` : "",
+    washTip.text ? `${copy.washTitle}: ${washTip.text}` : "",
+    usageTip.text ? `${copy.usageTitle}: ${usageTip.text}` : "",
+    `${sugarBadge.label[key]}. ${safeDaily.text || ""}`
+  ].filter(Boolean).join(". ");
+
   return (
-    <main className="customer-shell">
+    <main className={`customer-shell${seniorMode ? " is-senior" : ""}`}>
       <Navbar
         variant="customer"
         rightSlot={
-          <label className="language-select">
-            <span className="lang-label-text">अ Language</span>
-            <select
-              aria-label="Choose language"
-              value={lang}
-              onChange={(event) => {
-                if (typeof window !== "undefined" && "speechSynthesis" in window) {
-                  window.speechSynthesis.cancel();
-                  setSpeaking(false);
-                }
-                setLang(event.target.value);
-              }}
+          <div className="customer-controls">
+            <button
+              type="button"
+              className={`senior-toggle${seniorMode ? " is-active" : ""}`}
+              aria-pressed={seniorMode}
+              onClick={() => setSeniorMode((prev) => !prev)}
+              title="Toggle larger text for easier reading"
             >
-              <option value="English">English</option>
-              <option value="Hindi">हिन्दी (Hindi)</option>
-              <option value="Marathi">मराठी (Marathi)</option>
-            </select>
-          </label>
+              {copy.seniorLabel}
+            </button>
+            <label className="language-select">
+              <span className="lang-label-text">अ</span>
+              <select
+                aria-label="Choose language"
+                value={lang}
+                onChange={(event) => {
+                  if (typeof window !== "undefined" && "speechSynthesis" in window) {
+                    window.speechSynthesis.cancel();
+                    setSpeaking(false);
+                  }
+                  setLang(event.target.value);
+                }}
+              >
+                <option value="English">English</option>
+                <option value="Hindi">हिन्दी (Hindi)</option>
+                <option value="Marathi">मराठी (Marathi)</option>
+              </select>
+            </label>
+          </div>
         }
       />
+
       <article className="produce-card">
-        {item.photo_url ? <img className="produce-image" src={item.photo_url} alt={name} /> : <div className="produce-placeholder" aria-hidden="true">🥬</div>}
+        {item.photo_url ? (
+          <img className="produce-image" src={item.photo_url} alt={name} />
+        ) : (
+          <div className="produce-placeholder" aria-hidden="true">🥬</div>
+        )}
+
         <div className="produce-content">
           {!stock.in_stock ? (
             <div className="stock-out-banner" role="status">{copy.outOfStock}</div>
           ) : null}
+
           <span className="eyebrow">{shopName ? `${copy.fromShop} ${shopName}` : copy.eyebrow}</span>
           <h1>{name}</h1>
-          <p className="produce-meta">{copy.arrived} {stock.arrival_date || "date not listed"}{stock.region ? ` · ${stock.region}` : ""}</p>
+          <p className="produce-meta">
+            {copy.arrived} {stock.arrival_date || "date not listed"}
+            {stock.arrival_date ? ` (${freshness.daysOld === 0 ? copy.today : `${freshness.daysOld} ${copy.daysAgo}`})` : ""}
+            {stock.region ? ` · ${stock.region}` : ""}
+          </p>
+
+          {/* Traffic-light badges */}
+          <div className="signal-badges">
+            <span className={`signal-pill is-${sugarBadge.level}`}>{sugarBadge.label[key]}</span>
+            {giBadge ? <span className={`signal-pill is-${giBadge.level}`}>{giBadge.label[key]}</span> : null}
+            <span className="signal-pill is-storage">
+              {storageMode === "fridge" ? `❄️ ${copy.fridgeBadge}` : `🧺 ${copy.roomBadge}`}
+            </span>
+          </div>
+
+          {/* Visual Freshness Meter */}
+          <div className="freshness-box">
+            <div className="freshness-row">
+              <strong>
+                {freshness.status === "use_today"
+                  ? `⚠️ ${copy.useToday}`
+                  : freshness.status === "use_soon"
+                    ? `🕒 ${copy.useSoon} (${freshness.daysLeft} ${copy.daysFreshLeft})`
+                    : `🌿 ~${freshness.daysLeft} ${copy.daysFreshLeft}`}
+              </strong>
+              <span>{item.shelf_life_days} {copy.days}</span>
+            </div>
+            <div className="freshness-track" aria-hidden="true">
+              <div
+                className={`freshness-fill is-${freshness.status}`}
+                style={{ width: `${freshness.percentLeft}%` }}
+              />
+            </div>
+            {freshness.status === "use_today" && zeroWaste.text ? (
+              <p className="zero-waste-note">♻️ {zeroWaste.text}</p>
+            ) : null}
+          </div>
+
           <div className="customer-action-bar">
             <button
               className={`listen-button${speaking ? " is-speaking" : ""}`}
               type="button"
-              onClick={() => toggleListen([name, storage, usage].filter(Boolean).join(". "))}
+              onClick={() => toggleListen(audioTourText)}
             >
               {speaking ? `■ ${copy.stopListening}` : `▶ ${copy.listen}`}
             </button>
             <nav className="customer-jump-links" aria-label="Produce sections">
-              <a className="jump-pill" href="#storage-tips">{copy.jumpStorage}</a>
+              <a className="jump-pill" href="#kitchen-strip">{copy.jumpKitchen}</a>
               <a className="jump-pill" href="#nutrition-facts">{copy.jumpNutrition}</a>
-              <a className="jump-pill" href="#ask-produce">{copy.jumpAsk}</a>
+              {faqs.length ? <a className="jump-pill" href="#faq-section">{copy.jumpFaq}</a> : null}
             </nav>
           </div>
+
+          {/* Storage Tips */}
           <section className="info-section" id="storage-tips">
             <h2>{copy.storage}</h2>
-            {showingEnglishFallback ? <p className="source-note">{copy.fallbackNotice}</p> : null}
-            <p>{storage || "Storage information has not been added yet."}</p>
+            {storage.fallback ? <p className="source-note">{copy.fallbackNotice}</p> : null}
+            <p>{storage.text || "Storage information has not been added yet."}</p>
           </section>
-          <section className="info-section">
-            <h2>{copy.shelfLife}</h2>
-            <p>{item.shelf_life_days} {copy.days}</p>
-          </section>
-          {usage ? <section className="info-section"><h2>{copy.usage}</h2><p>{usage}</p></section> : null}
+
+          {/* Pick Fresh & Wash Safe Indian Kitchen Strip */}
+          {pickTip.text || washTip.text || usageTip.text ? (
+            <section className="info-section" id="kitchen-strip">
+              <div className="kitchen-strip">
+                {pickTip.text ? (
+                  <div className="kitchen-card">
+                    <span className="kitchen-icon" aria-hidden="true">🔍</span>
+                    <h3>{copy.pickTitle}</h3>
+                    <p>{pickTip.text}</p>
+                  </div>
+                ) : null}
+                {washTip.text ? (
+                  <div className="kitchen-card">
+                    <span className="kitchen-icon" aria-hidden="true">🧼</span>
+                    <h3>{copy.washTitle}</h3>
+                    <p>{washTip.text}</p>
+                  </div>
+                ) : null}
+                {usageTip.text ? (
+                  <div className="kitchen-card">
+                    <span className="kitchen-icon" aria-hidden="true">🍳</span>
+                    <h3>{copy.usageTitle}</h3>
+                    <p>{usageTip.text}</p>
+                  </div>
+                ) : null}
+              </div>
+            </section>
+          ) : null}
+
+          {/* Kitchen-Measure Portion Calculator + Full Nutrition */}
           <section className="info-section" id="nutrition-facts">
             <h2>{copy.nutrition}</h2>
-            {Object.keys(nutrition).length ? (
-              <div className="nutrition-grid">
-                {Object.entries(nutrition).map(([field, value]) => (
-                  <div className="nutrition-cell" key={field}>
-                    <span>{nutritionLabels[field] || field.replaceAll("_", " ")}</span>
-                    <b>{value}{field.endsWith("_g") ? " g" : ""}</b>
-                  </div>
-                ))}
-              </div>
-            ) : <p>Nutrition information is not available.</p>}
-            <p className="source-note">Source: {item.nutrition_source || "Not recorded"}.</p>
-            {item.gi ? <p>Glycemic index: {item.gi}</p> : null}
-            <p className="source-note">Ask your doctor or dietitian about portion size.</p>
-          </section>
-          <section className="info-section ask-card" id="ask-produce">
-            <span className="eyebrow">{copy.askEyebrow}</span>
-            <h2>{copy.askTitle}</h2>
-            <p className="source-note">{copy.privacyNote}</p>
-            <div className="chip-row" role="group" aria-label="Suggested questions">
-              {copy.chips.map((chip) => (
+            <p className="portion-prompt">{copy.portionLabel}</p>
+            <div className="portion-chips" role="group" aria-label="Portion size selector">
+              {portionOptions.map((opt) => (
                 <button
-                  key={chip}
-                  className="question-chip"
+                  key={`${opt.label}-${opt.grams}`}
                   type="button"
-                  disabled={asking}
-                  onClick={() => void askQuestion(chip)}
+                  className={`portion-chip${portionGrams === opt.grams ? " is-selected" : ""}`}
+                  onClick={() => setPortionGrams(opt.grams)}
                 >
-                  {chip}
+                  {opt.label}
                 </button>
               ))}
             </div>
-            <form onSubmit={handleAskSubmit}>
-              <label>{copy.questionLabel}
-                <input
-                  maxLength={200}
-                  value={question}
-                  onChange={(event) => setQuestion(event.target.value)}
-                  placeholder={copy.questionPlaceholder}
-                />
-              </label>
-              <button className="button button-red" type="submit" disabled={asking || !question.trim()}>
-                {asking ? copy.askingBtn : copy.askBtn}
-              </button>
-            </form>
-            {answer ? <p className="answer-box">{answer}</p> : null}
+
+            {visibleNutrients.length ? (
+              <div className="nutrition-grid">
+                {visibleNutrients.map((meta) => (
+                  <div className="nutrition-cell" key={meta.key}>
+                    <span>{meta.label[key]}</span>
+                    <b>{scaleNutrient(nutrition[meta.key], portionGrams, meta.decimals)} {meta.unit}</b>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p>Nutrition information is not available.</p>
+            )}
+
+            {safeDaily.text ? (
+              <div className="safe-daily-box">
+                <strong>{copy.safeDailyTitle}:</strong> {safeDaily.text}
+              </div>
+            ) : null}
+
+            <p className="source-note">Values scaled for <b>{portionGrams} g</b> · Source: {item.nutrition_source || "Not recorded"}.</p>
+            <p className="source-note">Ask your doctor or dietitian about personal portion size.</p>
           </section>
+
+          {/* Pre-approved Offline FAQs */}
+          {faqs.length ? (
+            <section className="info-section" id="faq-section">
+              <h2>{copy.faqTitle}</h2>
+              <p className="source-note">{copy.faqSub}</p>
+              <div className="faq-list">
+                {faqs.map((faq, idx) => {
+                  const q = faq[`q_${key}` as keyof FaqItem] || faq.q_en;
+                  const a = faq[`a_${key}` as keyof FaqItem] || faq.a_en;
+                  const isOpen = openFaqIdx === idx;
+                  return (
+                    <div className={`faq-item${isOpen ? " is-open" : ""}`} key={`${q}-${idx}`}>
+                      <button
+                        type="button"
+                        className="faq-trigger"
+                        aria-expanded={isOpen}
+                        onClick={() => setOpenFaqIdx(isOpen ? null : idx)}
+                      >
+                        <span>{q}</span>
+                        <span aria-hidden="true">{isOpen ? "−" : "+"}</span>
+                      </button>
+                      {isOpen ? (
+                        <div className="faq-answer">
+                          <p>{a}</p>
+                          <button type="button" className="chat-speak-btn" onClick={() => speakText(a)}>
+                            🔊 Listen
+                          </button>
+                        </div>
+                      ) : null}
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          ) : null}
+
+          {/* Inline launcher for Floating Continuous Chat */}
+          <section className="info-section chat-cta-box">
+            <div>
+              <h2>{copy.chatBannerTitle}</h2>
+              <p>{copy.chatBannerSub}</p>
+            </div>
+            <button type="button" className="button button-red" onClick={() => setChatOpen(true)}>
+              {copy.openChatBtn}
+            </button>
+          </section>
+
           <p className="disclaimer">{copy.disclaimer}</p>
         </div>
       </article>
+
       <footer className="customer-footer">
         <Link className="text-link" style={{ color: "var(--green)" }} href="/">← Back to FreshLeaf Home</Link> · Know your produce
       </footer>
+
+      <ProduceChatWidget
+        qrToken={token}
+        produceName={name}
+        language={lang}
+        open={chatOpen}
+        onOpenChange={setChatOpen}
+        onSpeakText={speakText}
+      />
     </main>
   );
 }

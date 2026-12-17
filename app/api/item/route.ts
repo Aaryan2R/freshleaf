@@ -30,7 +30,7 @@ export async function GET(request: NextRequest) {
   const [itemResult, shopResult] = await Promise.all([
     db
       .from("items")
-      .select("id,names,photo_url,card,shelf_life_days,nutrition,gi,nutrition_source")
+      .select("id,names,photo_url,card,shelf_life_days,nutrition,gi,nutrition_source,faq")
       .eq("id", stockResult.data.item_id)
       .maybeSingle(),
     db

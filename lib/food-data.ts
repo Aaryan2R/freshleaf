@@ -1,8 +1,19 @@
-export type NutritionLookup = {
-  name: string;
-  rawName: string;
+export type NutritionProfile = {
+  calories?: number;
   carbs_g: number;
   sugar_g: number;
+  fibre_g?: number;
+  protein_g?: number;
+  fat_g?: number;
+  vit_c_mg?: number;
+  calcium_mg?: number;
+  iron_mg?: number;
+};
+
+export type NutritionLookup = NutritionProfile & {
+  name: string;
+  rawName: string;
+  photo_url?: string;
   source: string;
   warning?: string;
 };
@@ -12,7 +23,14 @@ type CsvRow = Record<string, string>;
 const IFCT_BASE = "https://raw.githubusercontent.com/nodef/ifct2017/main/compositions/assets";
 const IFCT_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 
-let cachedIfctRows: CsvRow[] | null = null;
+type IfctTables = {
+  sugars: CsvRow[];
+  proximate: Map<string, CsvRow>;
+  vitamins: Map<string, CsvRow>;
+  minerals: Map<string, CsvRow>;
+};
+
+let cachedIfctTables: IfctTables | null = null;
 let cachedIfctAt = 0;
 
 function parseCsv(text: string): CsvRow[] {
@@ -48,9 +66,15 @@ function parseCsv(text: string): CsvRow[] {
   });
 }
 
-function mean(value: string) {
+function mean(value: string | undefined) {
+  if (!value) return null;
   const match = value.match(/^\s*(-?\d+(?:\.\d+)?)/);
   return match ? Number(match[1]) : null;
+}
+
+function roundTo(value: number | null, digits = 2): number | undefined {
+  if (value === null || !Number.isFinite(value)) return undefined;
+  return Number(value.toFixed(digits));
 }
 
 function normalizeFoodName(value: string) {
@@ -102,7 +126,7 @@ function findIfctFood(rows: CsvRow[], query: string) {
   const normalizedQuery = singularizeQuery(rawNormalized);
   const queryTokens = new Set(normalizedQuery.split(" ").filter(Boolean));
 
-  const validRows = rows.filter((row) => mean(row.cho || "") !== null && mean(row.fsugar || "") !== null);
+  const validRows = rows.filter((row) => mean(row.cho) !== null && mean(row.fsugar) !== null);
 
   const scored = validRows
     .map((row) => {
@@ -120,7 +144,6 @@ function findIfctFood(rows: CsvRow[], query: string) {
               ? 1.35
               : 1 - distance / Math.max(normalizedQuery.length, normalizedName.length, 1);
 
-      // Prefer everyday ripe/standard produce varieties when user enters a general name
       if (!queryTokens.has("green") && /\bgreen\b/.test(normalizedName)) score -= 0.12;
       if (!queryTokens.has("stalk") && /\bstalk\b/.test(normalizedName)) score -= 0.15;
       if (!queryTokens.has("dried") && /\bdried\b/.test(normalizedName)) score -= 0.2;
@@ -146,41 +169,96 @@ function findIfctFood(rows: CsvRow[], query: string) {
   return best.row;
 }
 
-async function getIfctRows(): Promise<CsvRow[]> {
-  if (cachedIfctRows && Date.now() - cachedIfctAt < IFCT_CACHE_TTL_MS) {
-    return cachedIfctRows;
-  }
-  const response = await fetch(`${IFCT_BASE}/06.csv`, {
+async function fetchIfctCsv(file: string): Promise<CsvRow[]> {
+  const response = await fetch(`${IFCT_BASE}/${file}`, {
     signal: AbortSignal.timeout(12_000),
     next: { revalidate: 86400 }
   });
-  if (!response.ok) {
+  if (!response.ok) return [];
+  return parseCsv(await response.text());
+}
+
+async function getIfctTables(): Promise<IfctTables> {
+  if (cachedIfctTables && Date.now() - cachedIfctAt < IFCT_CACHE_TTL_MS) {
+    return cachedIfctTables;
+  }
+  const [sugars, proxRows, vitRows, minRows] = await Promise.all([
+    fetchIfctCsv("06.csv"),
+    fetchIfctCsv("01.csv"),
+    fetchIfctCsv("02.csv"),
+    fetchIfctCsv("05-1.csv")
+  ]);
+  if (!sugars.length) {
     throw new Error("The Indian Food Composition Tables could not be reached. Try again or choose International.");
   }
-  const rows = parseCsv(await response.text());
-  if (!rows.length) {
-    throw new Error("The Indian Food Composition Tables returned empty data.");
-  }
-  cachedIfctRows = rows;
+  const indexByCode = (rows: CsvRow[]) => new Map(rows.filter((r) => r.code).map((r) => [r.code.trim(), r]));
+  cachedIfctTables = {
+    sugars,
+    proximate: indexByCode(proxRows),
+    vitamins: indexByCode(vitRows),
+    minerals: indexByCode(minRows)
+  };
   cachedIfctAt = Date.now();
-  return rows;
+  return cachedIfctTables;
+}
+
+export async function lookupProducePhoto(query: string): Promise<string> {
+  const baseTerm = query
+    .replace(/\([^)]*\)/g, " ")
+    .split(",")[0]
+    .trim();
+  if (!baseTerm) return "";
+  try {
+    const res = await fetch(
+      `https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(baseTerm)}`,
+      {
+        headers: { "User-Agent": "FreshLeaf/1.0 (https://freshleaf-sugest.vercel.app)" },
+        signal: AbortSignal.timeout(3500)
+      }
+    );
+    if (!res.ok) return "";
+    const data = (await res.json()) as { thumbnail?: { source?: string }; type?: string };
+    if (data.type === "disambiguation") return "";
+    return typeof data.thumbnail?.source === "string" ? data.thumbnail.source : "";
+  } catch {
+    return "";
+  }
 }
 
 export async function lookupIndianFood(query: string): Promise<NutritionLookup> {
-  const rows = await getIfctRows();
-  const food = findIfctFood(rows, query);
+  const tables = await getIfctTables();
+  const food = findIfctFood(tables.sugars, query);
   if (!food) {
     throw new Error("No clear IFCT 2017 match found. Try a produce name like Tomato, Potato, Banana, Spinach, or switch to International (USDA).");
   }
-  const carbs = mean(food.cho || "");
-  const sugar = mean(food.fsugar || "");
+  const carbs = mean(food.cho);
+  const sugar = mean(food.fsugar);
   if (carbs === null) throw new Error(`IFCT 2017 has no carbohydrate value for ${food.name}.`);
   if (sugar === null) throw new Error(`IFCT 2017 has no free-sugar value for ${food.name}.`);
+
+  const code = (food.code || "").trim();
+  const prox = tables.proximate.get(code);
+  const vit = tables.vitamins.get(code);
+  const min = tables.minerals.get(code);
+
+  const energyKj = mean(prox?.enerc);
+  const calories = energyKj !== null ? Math.round(energyKj / 4.184) : undefined;
+  const cleanName = cleanDisplayName(food.name);
+  const photo_url = await lookupProducePhoto(cleanName);
+
   return {
-    name: cleanDisplayName(food.name),
+    name: cleanName,
     rawName: food.name,
+    photo_url,
+    calories,
     carbs_g: Number(carbs.toFixed(2)),
     sugar_g: Number(sugar.toFixed(2)),
+    fibre_g: roundTo(mean(prox?.fibtg), 2),
+    protein_g: roundTo(mean(prox?.protcnt), 2),
+    fat_g: roundTo(mean(prox?.fatce), 2),
+    vit_c_mg: roundTo(mean(vit?.vitc), 2),
+    calcium_mg: roundTo(mean(min?.ca), 2),
+    iron_mg: roundTo(mean(min?.fe), 2),
     source: `ICMR-NIN IFCT 2017, ${food.name} (code ${food.code}; free sugars); https://github.com/nodef/ifct2017`
   };
 }
@@ -194,8 +272,8 @@ type FdcNutrient = {
 };
 type FdcFood = { fdcId: number; description: string; foodNutrients?: FdcNutrient[] };
 
-function hasFdcNutrient(food: FdcFood, ids: number[], nameFragment: string) {
-  return (food.foodNutrients || []).some((item) => {
+function getFdcNutrientValue(food: FdcFood, ids: number[], nameFragment: string): number | undefined {
+  const found = (food.foodNutrients || []).find((item) => {
     const id = item.nutrientId ?? item.nutrient?.id;
     const name = (item.nutrientName ?? item.nutrient?.name)?.toLowerCase() || "";
     const value = item.value ?? item.amount;
@@ -203,6 +281,8 @@ function hasFdcNutrient(food: FdcFood, ids: number[], nameFragment: string) {
       && typeof value === "number"
       && Number.isFinite(value);
   });
+  const val = found ? (found.value ?? found.amount) : undefined;
+  return typeof val === "number" && Number.isFinite(val) ? Number(val.toFixed(2)) : undefined;
 }
 
 function bestFdcMatch(foods: FdcFood[], query: string) {
@@ -279,31 +359,35 @@ export async function lookupInternationalFood(query: string): Promise<NutritionL
   }
   const data = await response.json() as { foods?: FdcFood[] };
   const foods = (data.foods || []).filter((food) =>
-    hasFdcNutrient(food, [1005], "carbohydrate, by difference")
-    && hasFdcNutrient(food, [2000, 269], "sugars, total")
+    getFdcNutrientValue(food, [1005], "carbohydrate, by difference") !== undefined
+    && getFdcNutrientValue(food, [2000, 269], "sugars, total") !== undefined
   );
   const match = bestFdcMatch(foods, query);
   if (!match || match.score < 0.5) {
     throw new Error("No clear USDA match with both carbohydrate and total-sugar values found. Try a more specific produce name.");
   }
-  const nutrients = match.food.foodNutrients || [];
-  const carbohydrate = nutrients.find((item) =>
-    (item.nutrientId ?? item.nutrient?.id) === 1005
-    || (item.nutrientName ?? item.nutrient?.name)?.toLowerCase().includes("carbohydrate, by difference")
-  );
-  const totalSugar = nutrients.find((item) =>
-    [2000, 269].includes(item.nutrientId ?? item.nutrient?.id ?? -1)
-    || (item.nutrientName ?? item.nutrient?.name)?.toLowerCase().includes("sugars, total")
-  );
-  const carbs = carbohydrate?.value ?? carbohydrate?.amount;
-  const sugar = totalSugar?.value ?? totalSugar?.amount;
+  const carbs = getFdcNutrientValue(match.food, [1005], "carbohydrate, by difference");
+  const sugar = getFdcNutrientValue(match.food, [2000, 269], "sugars, total");
   if (typeof carbs !== "number") throw new Error(`USDA has no carbohydrate value for ${match.food.description}.`);
   if (typeof sugar !== "number") throw new Error(`USDA has no total-sugar value for ${match.food.description}.`);
+
+  const cleanName = cleanDisplayName(match.food.description);
+  const photo_url = await lookupProducePhoto(cleanName);
+  const calories = getFdcNutrientValue(match.food, [1008], "energy");
+
   return {
-    name: cleanDisplayName(match.food.description),
+    name: cleanName,
     rawName: match.food.description,
+    photo_url,
+    calories: calories !== undefined ? Math.round(calories) : undefined,
     carbs_g: carbs,
     sugar_g: sugar,
+    fibre_g: getFdcNutrientValue(match.food, [1079], "fiber, total dietary"),
+    protein_g: getFdcNutrientValue(match.food, [1003], "protein"),
+    fat_g: getFdcNutrientValue(match.food, [1004], "total lipid (fat)"),
+    vit_c_mg: getFdcNutrientValue(match.food, [1162], "vitamin c"),
+    calcium_mg: getFdcNutrientValue(match.food, [1087], "calcium"),
+    iron_mg: getFdcNutrientValue(match.food, [1089], "iron"),
     source: `USDA FoodData Central, ${match.food.description} (FDC ${match.food.fdcId}; total sugars); https://fdc.nal.usda.gov/fdc-app.html#/food-details/${match.food.fdcId}/nutrients`,
     warning
   };
