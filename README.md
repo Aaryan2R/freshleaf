@@ -2,9 +2,9 @@
 
 **Live App:** [https://freshleaf-sugest.vercel.app](https://freshleaf-sugest.vercel.app)
 
-**QR-powered, multilingual produce cards and guardrail-protected nutrition Q&A for neighbourhood fruit & vegetable shops.**
+**QR-powered, multilingual produce cards, kitchen portion tools, and guardrail-protected continuous voice/text Q&A for neighbourhood fruit & vegetable shops.**
 
-> *Scan a shelf QR tag → view arrival freshness, storage tips, and verified IFCT 2017 / USDA nutrition in **English, हिन्दी, or मराठी** — with audio read-aloud and zero customer login.*
+> *Scan a shelf QR tag → view arrival freshness, Indian-kitchen wash/boil & storage tips, 9 verified nutrients scaled to household measures, and audio-guided Q&A in **English, हिन्दी, or मराठी** — with zero customer login.*
 
 ---
 
@@ -12,9 +12,9 @@
 
 | Audience | What They Can Do |
 | --- | --- |
-| **Shoppers** *(No app, no login)* | Scan shelf QR → switch between **English / हिन्दी / मराठी** → tap **▶ Listen** (Indian-accent Web Speech TTS) → jump to Storage, Shelf Life, Nutrition per 100 g → tap quick-ask chips or ask free-text questions. |
-| **Shopkeepers** | Register & log in with email + 4–6 digit PIN → get one-time 48-char recovery code → **Auto-fill** verified nutrition (IFCT 2017 / USDA) + AI-translated EN/HI/MR tips → **Print shelf QR tags** → update arrival date, region, or **In stock / Out of stock** status without ever changing the printed QR sticker. |
-| **Operations & Reliability** | `/api/health` endpoint monitors Supabase connectivity + GitHub Actions cron pings every 6 hours to keep both the web app and Supabase free tier warm. |
+| **Shoppers** *(Zero App, Zero Login)* | Scan shelf QR → toggle **`A+ Senior` Big-Text Mode** & **English / हिन्दी / मराठी** → tap **▶ Listen Full Card** → check **Freshness Bar** & **Traffic-Light Sugar/GI Badges** → view **Pick Fresh / Wash & Prep (Boil First) / Consume** strip → scale **9 nutrients** via **Kitchen-Measure Portion Calculator** (`100 g`, `1 Piece`, `1 Katori`, `1 Pao`) → read **Offline Approved FAQs** → chat continuously in a **floating item-scoped Chat Window** with **🎙️ Voice Mic**. |
+| **Shopkeepers** | Register & log in with email + 4–6 digit PIN → **Auto-fill** 9 verified nutrients (IFCT 2017 / USDA) + Wikimedia photo + EN/HI/MR tips + 4 FAQs → use **10-Second Morning Mandi Checklist** (`Mark Fresh Today` in 1 tap) → get **Spoilage & Zero-Waste Alerts** → read **Vendor Cheat Sheet** pitches → print **Single Tags** or **Bulk A4 QR Sheets** without ever changing printed QR stickers. |
+| **Operations & Uptime** | `/api/health` monitors Supabase connectivity + GitHub Actions cron pings every 6 hours to keep Vercel and Supabase responsive 24/7. |
 
 ---
 
@@ -23,13 +23,14 @@
 ```mermaid
 flowchart LR
     Customer["📱 Shopper Phone Camera"] -->|"Scans Shelf QR (?item=token)"| NextApp["⚡ Next.js App Router (Vercel)"]
-    Shopkeeper["🧑‍🌾 Shopkeeper Browser"] -->|"PIN Auth + Manage Store"| NextApp
+    Shopkeeper["🧑‍🌾 Shopkeeper Browser"] -->|"PIN Auth · Morning Mandi · Bulk Print"| NextApp
 
     NextApp -->|"GET /api/item & /api/manage"| Supabase[("🗄️ Supabase Postgres + RLS")]
     NextApp -->|"GET /api/health"| Supabase
-    NextApp -->|"Auto-fill (India)"| IFCT["📊 ICMR-NIN IFCT 2017"]
-    NextApp -->|"Auto-fill (Intl)"| USDA["📊 USDA FoodData Central"]
-    NextApp -->|"POST /api/chat (Server-verified item + 5-Q quota)"| AI["🤖 AI Provider (Groq / Gemini / OpenAI)"]
+    NextApp -->|"IFCT 01/02/05-1/06 CSVs (24h cache)"| IFCT["📊 ICMR-NIN IFCT 2017"]
+    NextApp -->|"Search Foundation/SR Legacy"| USDA["📊 USDA FoodData Central"]
+    NextApp -->|"REST Thumbnail Lookup"| Wiki["🖼️ Wikimedia Commons"]
+    NextApp -->|"POST /api/chat (DB-verified + 10-Q quota)"| AI["🤖 AI Provider (Groq / Gemini / OpenAI)"]
 
     GHA["⏰ GitHub Actions Cron (Every 6h)"] -->|"GET /api/health"| NextApp
 ```
@@ -44,23 +45,22 @@ sequenceDiagram
     actor S as Shopkeeper
     participant App as FreshLeaf Web App
     participant DB as Supabase Postgres
-    participant Nut as IFCT 2017 / USDA + AI
+    participant Data as IFCT/USDA + Wikimedia + AI
     actor C as Customer
 
-    S->>App: Register / Sign in (Email + PIN)
-    App-->>S: Signed HTTP-only HMAC session + 48-char Recovery Code
-    S->>App: Enter "Tomato" → Auto-fill
-    App->>Nut: Fetch verified carbs/sugar + EN/HI/MR storage tips
-    Nut-->>App: IFCT 2017 (1.82g carbs, 1.82g sugar) + translations
-    S->>App: Save item & Print QR shelf tag
-    App->>DB: Insert item + stock (permanent qr_token)
+    S->>App: Sign in (Email + PIN) & Enter "Tomato" → Auto-fill
+    App->>Data: Fetch 9 verified nutrients + photo + EN/HI/MR kitchen tips + 4 FAQs
+    Data-->>App: Calories, Carbs, Sugar, Fibre, Protein, Fat, Vit C, Ca, Fe + Tips
+    S->>App: Save item, Print A4 QR Sheet, or run 10-Sec Morning Mandi Refresh
+    App->>DB: Store item, permanent qr_token & live arrival_date
 
     C->>App: Scans QR (/?item=token)
-    App->>DB: Fetch item, shopName, arrival_date, in_stock
-    DB-->>App: Produce card (English / हिन्दी / मराठी)
-    C->>App: Tap "Listen" or Ask question
-    App->>DB: Verify qr_token & load ground-truth item
-    App-->>C: Grounded answer + medical disclaimer (max 5/session)
+    App->>DB: Fetch item, shopName, arrival_date, in_stock (0 AI calls)
+    DB-->>App: Produce card + Freshness meter + Portion calculator + FAQs
+    C->>App: Toggle A+ Senior / Language / Kitchen Portion / ▶ Listen
+    C->>App: Open Floating Chat Bubble (Mic Voice or Text, Item-Scoped)
+    App->>DB: Verify qr_token & load ground-truth DB item
+    App-->>C: Grounded continuous reply + medical disclaimer (clears on new item)
 ```
 
 ---
@@ -87,11 +87,13 @@ erDiagram
     ITEMS {
         uuid id PK
         jsonb names "en, hi, mr"
-        jsonb card "storage & usage (en/hi/mr)"
+        text photo_url
+        jsonb card "storage, pick, wash, usage, portion, vendor_pitch, zero_waste"
         int shelf_life_days
-        jsonb nutrition "carbs_g, sugar_g"
+        jsonb nutrition "calories, carbs_g, sugar_g, fibre_g, protein_g, fat_g, vit_c_mg, calcium_mg, iron_mg"
         numeric gi
         text nutrition_source
+        jsonb faq "4 EN/HI/MR Q&As"
         boolean approved
     }
     STOCK {
@@ -123,9 +125,9 @@ erDiagram
 | **Session Auth** | HMAC-SHA256 signed `HttpOnly` `SameSite=Lax` cookies (`timingSafeEqual`), protocol-aware `Secure` flag | [lib/shop-session.ts](lib/shop-session.ts) |
 | **Credential Storage** | 12-round `bcrypt` hashing for shop PINs and one-time 48-char hex recovery codes (single-use rotation) | [app/api/shop/route.ts](app/api/shop/route.ts) |
 | **Brute-Force Defense** | Sliding-window rate limit (`5` failed attempts / 15 min per email, `15` / IP → `429` + `Retry-After`) on login & recovery | [lib/rate-limit.ts](lib/rate-limit.ts) |
-| **Multi-Tenant Isolation** | Shop ownership verified on every read/update/delete/stock mutation; cross-tenant IDOR blocked (`404`) | [app/api/manage/route.ts](app/api/manage/route.ts) |
+| **Multi-Tenant Isolation** | Shop ownership verified on every read/update/delete/stock/bulk-refresh mutation; cross-tenant IDOR blocked (`404`) | [app/api/manage/route.ts](app/api/manage/route.ts) |
 | **Database RLS** | Row-Level Security enabled on all tables; `anon` blocked from `shops`, `invite_codes`, `logs`, `shop_auth_identities` | [schema.sql](schema.sql) |
-| **Grounded AI Chat** | Server fetches item directly from DB by `qrToken` (ignores client `item`/`provider`/`model`), allow-lists language (`English`/`Hindi`/`Marathi`), strips hallucinated numbers & banned medical phrases, enforces 5 questions/session | [app/api/chat/route.ts](app/api/chat/route.ts) |
+| **Item-Scoped Grounded AI** | Server fetches item directly from DB by `qrToken` (ignores client `item`/`provider`/`model`), clears history per item switch, verifies numbers against DB + portion context, blocks medical claims, enforces 10-turn quota | [app/api/chat/route.ts](app/api/chat/route.ts) |
 | **Emergency Triage** | Instant `112` emergency response for chest pain, fainting, breathing trouble, and high-sugar symptoms across EN / HI / MR (even if chat quota is exhausted) | [app/api/chat/route.ts](app/api/chat/route.ts) |
 
 ---
@@ -134,17 +136,17 @@ erDiagram
 
 ```mermaid
 xychart-beta
-    title "FreshLeaf Audit & Verification Pass Rates (%)"
-    x-axis ["Security & Auth", "API Validation", "IFCT 2017 Staples", "Chrome Desktop & Mobile", "Health & Build"]
+    title "FreshLeaf V2 Audit & Live Production Pass Rates (%)"
+    x-axis ["Live Chrome V2 E2E", "Security & Isolation", "IFCT 2017 Staples", "Portion & Chat Scope", "Health & Build"]
     y-axis "Pass Rate (%)" 0 --> 100
     bar [100, 100, 100, 100, 100]
 ```
 
 | Verification Suite | Checks Run | Result | Highlights |
 | --- | --- | --- | --- |
-| **Security & Isolation** | `11 / 11` | ✅ **100% Pass** | Tampered cookies (`401`), cross-tenant IDOR (`404`), spoofed `body.item` ignored, 6th AI question (`429`), 6th PIN failure (`429`). |
-| **IFCT 2017 Produce Lookup** | `8 / 8` | ✅ **100% Pass** | `Tomato`, `Potato`, `Onion`, `Banana`, `Apple`, `Mango`, `Spinach`, `Carrot` matched with 24h in-memory CSV cache (`~37ms` cached). |
-| **Headless Chrome UI/UX** | `13 / 13` | ✅ **100% Pass** | Zero horizontal overflow on desktop (`1280×800`) & mobile (`390×844`), mobile nav drawer, Print tag modal, Hindi localization + TTS + AI chips, `0` console errors. |
+| **Live Production Chrome E2E** | `12 / 12` | ✅ **100% Pass** | Verified on `https://freshleaf-sugest.vercel.app`: Morning Mandi Checklist, Spoilage alerts, Bulk A4 Print, `A+ Senior` mode, Portion Calculator (`34 kcal` → `85 kcal`), floating Broccoli chat + Tomato reset, `0` console/JS errors. |
+| **Security & Isolation** | `11 / 11` | ✅ **100% Pass** | Tampered cookies (`401`), cross-tenant IDOR (`404`), spoofed `body.item` ignored, session rate limits (`429`), 6th PIN failure (`429`). |
+| **IFCT 2017 Produce Lookup** | `8 / 8` | ✅ **100% Pass** | Joins `01.csv`, `02.csv`, `05-1.csv`, `06.csv` for 9 nutrients across staples with 24h in-memory cache. |
 | **Production Build** | `12 / 12` routes | ✅ **0 Errors** | `tsc --noEmit` + `next build` clean; `/api/health` verified `200 {"ok":true,"db":"connected"}`. |
 
 ---
@@ -155,9 +157,9 @@ xychart-beta
 | --- | --- |
 | **Framework** | Next.js 15 (App Router), React 19, TypeScript |
 | **Database** | Supabase (PostgreSQL + Row-Level Security) |
-| **Nutrition Data** | ICMR-NIN IFCT 2017 CSV (`06.csv`) & USDA FoodData Central API |
-| **AI Providers** | Groq (`openai/gpt-oss-20b`), Gemini, OpenAI, Anthropic, Mistral, OpenRouter |
-| **QR & Audio** | `qrcode` (client PNG + print shelf tags), Web Speech API (`en-IN`, `hi-IN`, `mr-IN`) |
+| **Nutrition & Media** | ICMR-NIN IFCT 2017 (`01/02/05-1/06.csv`), USDA FoodData Central, Wikimedia REST API |
+| **AI Assistant** | Groq (`openai/gpt-oss-20b`), Gemini, OpenAI, Anthropic, Mistral, OpenRouter |
+| **QR & Voice** | `qrcode` (PNG + single/bulk A4 shelf tags), Web Speech API (TTS + `SpeechRecognition` voice input) |
 | **Hosting & Uptime** | Vercel + GitHub Actions 6-hour keep-alive workflow |
 
 ---
@@ -174,7 +176,7 @@ Copy `.env.example` to `.env.local` and configure:
 | `SUPABASE_URL` | ✅ | Server-side Supabase URL |
 | `SUPABASE_SERVICE_ROLE_KEY` | ✅ | Server-side service role key (never exposed to browser) |
 | `SESSION_SECRET` | ✅ | 32+ char secret for HMAC session & quota cookies |
-| `GROQ_API_KEY` *(or `GEMINI_API_KEY`)* | ✅ | Active AI provider key for storage tips & Q&A |
+| `GROQ_API_KEY` *(or `GEMINI_API_KEY`)* | ✅ | Active AI provider key for tips, FAQs & Q&A |
 | `USDA_FDC_API_KEY` | Optional | USDA FoodData Central key (falls back to `DEMO_KEY`) |
 
 ### 2. Run Locally
@@ -187,7 +189,7 @@ npm run dev
 
 ### 3. Production Build & Keep-Alive
 - Run `schema.sql` once in your Supabase SQL Editor.
-- Deploy to Vercel (`vercel --prod`) and set `APP_URL` as a GitHub Repository Secret (`https://your-app.vercel.app`) so [keep-app-awake.yml](.github/workflows/keep-app-awake.yml) pings `/api/health` every 6 hours.
+- Deploy to Vercel (`vercel --prod`) and [keep-app-awake.yml](.github/workflows/keep-app-awake.yml) pings `/api/health` every 6 hours.
 
 ---
 
